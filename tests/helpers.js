@@ -308,6 +308,62 @@ async function openAssign(page, sweepTitle) {
   return dlg;
 }
 
+// Fills Shopify checkout (contact, billing) and pays with the staging card from settings.json, or waits
+// for you to type the card yourself. Returns true once the thank-you page shows, false if nobody paid.
+async function payAtCheckout(page, what = 'this order') {
+  await page.waitForURL(/\/cn\/|\/checkouts\//, { timeout: 60000 });
+  const m = page.url().match(/\/cn\/([^/?]+)/);
+  if (m && (!page.url().includes(settings.checkout.checkoutHost) || !page.url().includes('skip_shop_pay'))) {
+    await page.goto(`https://${settings.checkout.checkoutHost}/checkouts/cn/${m[1]}/en-us?skip_shop_pay=true`);
+  }
+  await settle(page, 1500);
+  await page.locator('input[name=email], #email, input[name=firstName]').first().waitFor({ state: 'visible', timeout: 60000 });
+  const b = settings.checkout.billing;
+  const fill = async (sel, v) => { const el = page.locator(sel).first(); if (v && await el.isVisible().catch(() => false)) await el.fill(v); };
+  await fill('input[name=email], #email', settings.checkout.contactEmail);
+  const country = page.locator('select[name=countryCode]').first();
+  if (await country.isVisible().catch(() => false)) await country.selectOption({ label: b.country });
+  await fill('input[name=firstName]', b.firstName);
+  await fill('input[name=lastName]', b.lastName);
+  await fill('input[name=address1]', b.address1);
+  await fill('input[name=city]', b.city);
+  const zone = page.locator('select[name=zone]').first();
+  if (await zone.isVisible().catch(() => false)) await zone.selectOption({ label: b.state });
+  await fill('input[name=postalCode]', b.zip);
+  await fill('input[name=phone]', b.phone);
+  const cont = page.getByRole('button', { name: /continue to (shipping|payment)/i });
+  while (await cont.first().isVisible().catch(() => false)) { await cont.first().click(); await page.waitForTimeout(3000); }
+  const card = settings.checkout.testCard || {};
+  if (card.number && card.expiry && card.cvc) {
+    const cardField = (n, f) => page.frameLocator(`iframe[name^="card-fields-${n}"]`).locator(`input[name="${f}"]`);
+    await cardField('number', 'number').fill(card.number);
+    await cardField('expiry', 'expiry').fill(card.expiry);
+    await cardField('verification_value', 'verification_value').fill(card.cvc);
+    if (card.nameOnCard) await cardField('name', 'name').fill(card.nameOnCard).catch(() => {});
+    await page.getByRole('button', { name: /pay now|complete order|subscribe/i }).last().click();
+    return page.waitForURL(/thank[-_]you|orders/, { timeout: 120000 }).then(() => true).catch(() => false);
+  }
+  await page.bringToFront();
+  const minutes = (settings.personWaitMinutes || 5) * 2;
+  askPerson(`Checkout for ${what} is filled up to the card. In the Chrome window, type your staging test card and press Pay now. Waiting ${minutes} minutes.`);
+  return page.waitForURL(/thank[-_]you|orders/, { timeout: minutes * 60000 }).then(() => true).catch(() => false);
+}
+
+// Reads a table on the current page into rows of { header: cell text }.
+async function readTable(page, rowFilter) {
+  const table = page.locator('main table').first();
+  await table.waitFor({ state: 'visible', timeout: 30000 });
+  return table.evaluate((t, f) => {
+    const heads = [...t.querySelectorAll('thead th, tr:first-child th')].map(h => h.innerText.trim());
+    const re = f ? new RegExp(f, 'i') : null;
+    return [...t.querySelectorAll('tbody tr')].filter(r => !re || re.test(r.innerText)).map(r => {
+      const cells = [...r.querySelectorAll('td')].map(td => td.innerText.replace(/\s+/g, ' ').trim());
+      const o = {}; heads.forEach((h, i) => { if (h) o[h] = cells[i] ?? ''; }); o._cells = cells; return o;
+    });
+  }, rowFilter ? esc(rowFilter) : null);
+}
+const toNum = s => Number(String(s ?? '').replace(/[^\d.-]/g, '')) || 0;
+
 // Shout in the dashboard log when a person has to do something in the browser.
 function askPerson(msg) { console.log(`\n>>> ACTION NEEDED: ${msg}\n`); }
 
@@ -317,5 +373,5 @@ module.exports = {
   pacific, minutesFromNow, daysFromNow, fillDate,
   settle, open, waitForValue, eventually, listingHas,
   gotoStep, stepsNeedingAttention, fillGaps, fixWizard, choose, pick, setSwitch, toast,
-  uuidIn, adminIdByTitle, adminRow, openAssign, askPerson
+  uuidIn, adminIdByTitle, adminRow, openAssign, askPerson, payAtCheckout, readTable, toNum
 };

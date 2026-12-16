@@ -61,6 +61,18 @@ Every simulated visitor keeps one language (18, from en-US to ur-PK, ar-SA and j
 - **Targets and limits** live under `loadTest` in `config\settings.json`: `maxUsers` (100), `targets.p95Ms` (3000), `targets.errorPercent` (1), `targets.expectedPeople` (50), `targets.pageWeightMb` (5), `stressStepSeconds`, `soakMinutes`, `rushPath`, `extraPaths`, `apiPaths`.
 - Results: `results\loadtest-<test>.json`, `results\vitals.json`, and the last 30 runs in `results\loadtest-history.json`. From a terminal: `node scripts/loadtest.js --scenario stress --users 100`, `node scripts/vitals.js`.
 
+## Membership and entries (tests/13-membership.spec.js)
+Click **Membership and entries** on the dashboard. It reads the tier table in admin (Membership > Edit) and checks the site against it, so new prices or credits need no change here.
+
+- **Prize page:** every tier's price, monthly credits, signup bonus, quarterly entries and the jacket rule ($50 and up); the $10 sweeps-only tier stays off; the cancel and credits rules and the free entry link are there.
+- **Active membership:** Subscribe is off for every tier and "Manage it from your account" opens the profile.
+- **Subscriptions tab:** tier, price, monthly frequency and next charge date; quantity 0, -1 and 1.5 and a past charge date are refused. Nothing is saved: the window is closed without pressing Update or Reschedule.
+- **Entry history:** no card passes 20,000; a capped card shows the maximum message; the Add Entries box refuses 0, negative, decimal and more than you have; each card opens its own sweep or prize page.
+- **Moving entries:** moves `membership.spendEntries` (1) available entries into the quarterly prize, then checks the numbers change on screen without a reload, after a reload, and in admin.
+- **Checked in admin by opening each record:** Users > Bonus pool = available entries; Users > Sweeps = entries / 20,000 per sweep; Grand Prizes entrants = quarterly prize entries; Sweeps entrants valid / invalid / social = the sweep card's entries / pending / social bonus; Auctions bidders shows the bid and its hold; Membership lists you with the same tier, price and next charge.
+- **Cancel and reactivate:** only when `membership.allowSubscriptionChanges` is true in settings.json.
+- **Joining:** only runs when no membership is active. It adds `membership.buyTier` to the cart, fills checkout and waits for you to type the card, then checks the signup bonus and quarterly entries landed.
+
 ## What to know
 
 - Every record the suite makes is named `QA-…` and left in place.

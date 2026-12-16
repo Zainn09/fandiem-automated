@@ -97,15 +97,16 @@ const NODES={
  freeentry:{name:'Free entry',sub:'You tick the CAPTCHA',ic:'F',c:'#94a3b8',x:1080,y:200},
  checkout:{name:'Checkout',sub:'You type the card',ic:'$',c:'#3b82f6',x:1080,y:380},
  clone:{name:'Clone',sub:'Duplicate with new dates',ic:'C',c:'#22d3ee',x:1080,y:680},
+ membership:{name:'Membership',sub:'Tiers, entries, 20,000 cap',ic:'M',c:'#a78bfa',x:1080,y:900},
  endings:{name:'Endings',sub:'Winner in admin',ic:'E',c:'#ef4444',x:1480,y:300},
  live:{name:'Live status',sub:'Reads admin lists',ic:'L',c:'#22d3ee',x:1480,y:700},
  load:{name:'Load test',sub:'Worldwide visitors, public pages',ic:'⚡',c:'#f5b301',x:1880,y:470}
 };
 const EDGES=[['start','partners'],['partners','sweeps'],['partners','auctions'],['partners','headliners'],['partners','tracking'],['partners','widget'],
- ['sweeps','users'],['sweeps','freeentry'],['sweeps','checkout'],['widget','checkout'],['sweeps','clone'],['auctions','clone'],['sweeps','endings'],['auctions','endings'],['endings','live'],['clone','live'],['live','load']];
+ ['sweeps','users'],['sweeps','freeentry'],['sweeps','checkout'],['widget','checkout'],['sweeps','clone'],['auctions','clone'],['sweeps','endings'],['auctions','endings'],['endings','live'],['clone','live'],['live','load'],['checkout','membership'],['users','membership'],['membership','live']];
 let TESTS=[]; let lastLoad=null; const loadRunning=()=>running&&/^> Load test/.test(logText); const st={}; const errs={}; let running=false, current=null, logText='', startedAt=null;
 const keyOf=t=>(t.tags.find(x=>NODES[x.slice(1)]&&!['@happy','@edge'].includes(x))||'').slice(1);
-const fileNode=t=>{const m={'01':'partners','02':'sweeps','03':'auctions','04':'headliners','05':'tracking','06':'social','07':'users','08':'freeentry','09':'checkout','10':'endings','11':'clone','12':'live'};const k=m[t.file.slice(0,2)];return k==='social'?'widget':k};
+const fileNode=t=>{const m={'01':'partners','02':'sweeps','03':'auctions','04':'headliners','05':'tracking','06':'social','07':'users','08':'freeentry','09':'checkout','10':'endings','11':'clone','12':'live','13':'membership'};const k=m[t.file.slice(0,2)];return k==='social'?'widget':k};
 
 function build(){
  const world=$('world');
