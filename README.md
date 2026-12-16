@@ -11,7 +11,9 @@ A Playwright suite for the Fandiem staging site (partners.fandiem.co admin and f
    - `checkout.testCard`: the staging test card. Without it, the checkout test is skipped.
    - `passwords.headlinerPage` and `passwords.trackingLink`: the test passwords to set on QA records. Without them, those steps are skipped.
    - anything else you want to change, like the test emails or the free-entry contest.
-5. On the dashboard, click **Sign in once**. A browser opens on admin and on fandiem.co/profile. Sign in to both yourself. The window closes when both are signed in, and the sign-in is saved in `.auth\state.json` for later runs. Click it again whenever a run says the sign-in expired.
+5. On the dashboard, click **Sign in once**. Your installed Chrome opens with the suite's own profile (kept in `.auth\chrome-profile`), with admin in one tab and fandiem.co/profile in the other. Sign in to both yourself. It saves by itself once both show you signed in; if it keeps waiting, click **Save sign-in now**. That profile stays signed in for every run, like a normal Chrome window. Do it again only if Fandiem signs you out.
+
+The suite can't use your everyday Chrome profile: Chrome blocks test tools from driving it. The separate profile also keeps the test accounts away from your own browsing. If a run says the profile is already open, close any leftover test Chrome window and run again.
 
 `config\settings.json` and `.auth\` stay on your PC. Don't commit or share them.
 

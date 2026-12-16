@@ -52,6 +52,7 @@ th{color:var(--mut);font-weight:600;font-size:13px}
   <button class="edge" data-grep="@edge" data-label="All edge cases">Run all edge cases</button>
   <button data-grep="" data-label="Everything">Run everything</button>
   <button id="login">Sign in once</button>
+  <button id="savelogin" hidden>Save sign-in now</button>
   <button id="reset" title="Next run creates fresh QA records">Start fresh records</button>
   <button class="stop" id="stop" disabled>Stop</button>
 </div>
@@ -92,14 +93,15 @@ function setRunning(r){running=!!r;document.querySelectorAll('button[data-grep]'
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.grep!==undefined){const r=await post('/api/run',{grep:b.dataset.grep,label:b.dataset.label});if(!r.ok)$('log').textContent=r.error||'Another run is still going.';}
- if(b.id==='login')await post('/api/login');
+ if(b.id==='login'){await post('/api/login');$('savelogin').hidden=false}
+ if(b.id==='savelogin'){await post('/api/save-login');b.hidden=true}
  if(b.id==='stop')await post('/api/stop');
  if(b.id==='reset'){await post('/api/reset');status()}
 });
 const ev=new EventSource('/api/events');
-ev.addEventListener('hello',e=>{const d=JSON.parse(e.data);if(d.log)$('log').textContent=d.log;setRunning(d.running)});
+ev.addEventListener('hello',e=>{const d=JSON.parse(e.data);if(d.log)$('log').textContent=d.log;setRunning(d.running);$('savelogin').hidden=!(d.running&&/^> Sign in once/.test(d.log||''))});
 ev.addEventListener('log',e=>{const l=$('log');if(!running){l.textContent='';setRunning(true)}l.textContent+=JSON.parse(e.data);l.scrollTop=l.scrollHeight});
-ev.addEventListener('done',()=>{setRunning(false);results();status()});
+ev.addEventListener('done',()=>{setRunning(false);$('savelogin').hidden=true;results();status()});
 async function status(){const s=await (await fetch('/api/status')).json();
  const c=[[s.installed,s.installed?'Playwright installed':'Run npm run setup'],[s.signedIn,s.signedIn?'Signed in (saved '+new Date(s.signedInAt).toLocaleString()+')':'Not signed in: click Sign in once'],[s.cardReady,s.cardReady?'Test card set':'No test card in settings.json (checkout skips)'],[s.settingsFile==='settings.json','Using '+s.settingsFile]];
  $('checks').innerHTML=c.map(x=>`<span class="chk ${x[0]?'ok':'no'}">${esc(x[1])}</span>`).join('');
