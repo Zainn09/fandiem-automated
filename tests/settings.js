@@ -1,11 +1,21 @@
-// Loads config/settings.json (falls back to the example so the dashboard still opens).
+// Loads config/settings.json on top of config/settings.example.json, so settings added in a newer
+// version of the suite get their default values even if your settings.json is older.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const file = fs.existsSync(path.join(ROOT, 'config/settings.json'))
-  ? path.join(ROOT, 'config/settings.json')
-  : path.join(ROOT, 'config/settings.example.json');
-const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+const EXAMPLE = path.join(ROOT, 'config/settings.example.json');
+const USER = path.join(ROOT, 'config/settings.json');
+const file = fs.existsSync(USER) ? USER : EXAMPLE;
+
+function merge(base, over) {
+  if (Array.isArray(over) || typeof over !== 'object' || over === null) return over;
+  const out = { ...base };
+  for (const k of Object.keys(over)) out[k] = (base && typeof base[k] === 'object' && !Array.isArray(base[k])) ? merge(base[k], over[k]) : over[k];
+  return out;
+}
+const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+const settings = file === USER ? merge(read(EXAMPLE), read(USER)) : read(EXAMPLE);
+
 module.exports = {
   settings,
   ROOT,

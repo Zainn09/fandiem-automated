@@ -10,7 +10,9 @@
     "test": "playwright test",
     "test:happy": "playwright test --grep @happy",
     "test:edge": "playwright test --grep @edge",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "loadtest": "node scripts/loadtest.js",
+    "vitals": "node scripts/vitals.js"
   },
   "devDependencies": {
     "@playwright/test": "1.49.1"

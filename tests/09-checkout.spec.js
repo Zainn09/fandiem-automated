@@ -1,21 +1,26 @@
 // Checkout: buy the smallest entry package with the staging card from settings.json,
 // check the social widget on the thank-you page pays out, then check /profile and admin.
 const h = require('./helpers');
-const { test, expect, ADMIN, SITE, settings, readState, saveState } = h;
+const { test, expect, ADMIN, SITE, settings, readState, saveState, trackRecord, open, settle, askPerson, esc } = h;
 
 test.describe.serial('Checkout and bonus entries @checkout', () => {
   test('buy entries with the staging card, widget pays bonus entries @happy', async ({ page, context }) => {
-    const card = settings.checkout.testCard;
-    test.skip(!card.number || !card.expiry || !card.cvc, 'fill checkout.testCard in config/settings.json to run checkout');
+    const card = settings.checkout.testCard || {};
+    const haveCard = Boolean(card.number && card.expiry && card.cvc);
+    test.skip(settings.headless && !haveCard, 'no test card in settings.json and the browser is hidden, so nobody can type one');
     const sweep = readState().sweep || { slug: 'qa-sweep-public-1216', title: 'QA-Sweep-Public-1216 Updated' };
-    await page.goto(`${SITE}/sweeps/${sweep.slug}`);
-    await page.getByRole('button', { name: /^donate \$10/i }).first().click();
+    await open(page, `${SITE}/sweeps/${sweep.slug}`);
+    const donate = page.getByRole('button', { name: /^donate \$10/i }).first();
+    await donate.waitFor({ state: 'visible', timeout: 60000 });
+    await donate.click();
     await page.getByRole('button', { name: /proceed to checkout/i }).click();
     await page.waitForURL(/\/cn\//, { timeout: 60000 });
     const token = page.url().match(/\/cn\/([^/?]+)/)[1];
     if (!page.url().includes(settings.checkout.checkoutHost) || !page.url().includes('skip_shop_pay')) {
       await page.goto(`https://${settings.checkout.checkoutHost}/checkouts/cn/${token}/en-us?skip_shop_pay=true`);
     }
+    await settle(page, 1500);
+    await page.locator('input[name=email], #email, input[name=firstName]').first().waitFor({ state: 'visible', timeout: 60000 });
     const b = settings.checkout.billing;
     const email = page.locator('input[name=email], #email').first();
     if (await email.isVisible().catch(() => false)) await email.fill(settings.checkout.contactEmail);
@@ -32,16 +37,26 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
     await fill('input[name=phone]', b.phone);
     const cont = page.getByRole('button', { name: /continue to (shipping|payment)/i });
     while (await cont.first().isVisible().catch(() => false)) { await cont.first().click(); await page.waitForTimeout(3000); }
-    const cardField = (n, f) => page.frameLocator(`iframe[name^="card-fields-${n}"]`).locator(`input[name="${f}"]`);
-    await cardField('number', 'number').fill(card.number);
-    await cardField('expiry', 'expiry').fill(card.expiry);
-    await cardField('verification_value', 'verification_value').fill(card.cvc);
-    if (card.nameOnCard) await cardField('name', 'name').fill(card.nameOnCard).catch(() => {});
-    await page.getByRole('button', { name: /pay now|complete order/i }).click();
-    await page.waitForURL(/thank[-_]you|orders/, { timeout: 120000 });
+    if (haveCard) {
+      const cardField = (n, f) => page.frameLocator(`iframe[name^="card-fields-${n}"]`).locator(`input[name="${f}"]`);
+      await cardField('number', 'number').fill(card.number);
+      await cardField('expiry', 'expiry').fill(card.expiry);
+      await cardField('verification_value', 'verification_value').fill(card.cvc);
+      if (card.nameOnCard) await cardField('name', 'name').fill(card.nameOnCard).catch(() => {});
+      await page.getByRole('button', { name: /pay now|complete order/i }).click();
+      await page.waitForURL(/thank[-_]you|orders/, { timeout: 120000 });
+    } else {
+      // No card saved in settings.json: you type the staging card yourself and press Pay now.
+      await page.bringToFront();
+      const minutes = (settings.personWaitMinutes || 5) * 2;
+      askPerson(`Checkout is filled up to the card. In the Chrome window, type your staging test card and press Pay now. Waiting ${minutes} minutes.`);
+      const paid = await page.waitForURL(/thank[-_]you|orders/, { timeout: minutes * 60000 }).then(() => true).catch(() => false);
+      test.skip(!paid, `Nobody finished the payment within ${minutes} minutes`);
+    }
     await expect(page.getByText(/thank you/i).first()).toBeVisible();
     const order = (await page.getByText(/confirmation #/i).first().innerText().catch(() => '')).replace(/.*#/, '').trim();
     saveState({ lastOrder: order });
+    trackRecord({ kind: 'order', title: `Order ${order || '(number not read)'} for ${sweep.title}`, url: page.url() });
 
     // Social widget on the thank-you page
     await expect(page.getByText(/earn bonus sweep entries/i)).toBeVisible({ timeout: 30000 });
@@ -58,16 +73,21 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
   });
 
   test('profile shows the donation and bonus entries @happy', async ({ page }) => {
+    test.skip(!readState().lastOrder && readState().lastOrder !== '', 'needs a finished checkout from the previous test');
     const sweep = readState().sweep || { title: 'QA-Sweep-Public-1216 Updated' };
-    await page.goto(`${SITE}/profile`);
-    const card = page.locator('div', { hasText: sweep.title }).filter({ hasText: /entries/i }).last();
+    // The profile may still show the sweep's first title for a while (site cache), so accept either.
+    const base = sweep.title.replace(/ Updated$/, '');
+    const titleRe = new RegExp(esc(base), 'i');
+    await h.eventually(page, `${SITE}/profile`, async () => page.getByText(titleRe).first().isVisible(), 'Sweep card on /profile');
+    const card = page.locator('div').filter({ hasText: titleRe }).filter({ hasText: /entries/i }).last();
     await expect(card).toBeVisible();
-    if (readState().bonusClicked) await expect(card.getByText(/social bonus/i)).toBeVisible();
+    await expect(card).toContainText(/\$10/);
+    if (readState().bonusClicked) await expect(card.getByText(/social bonus/i).first()).toBeVisible();
   });
 
   test('admin entrants: valid entries never pass the cap @edge', async ({ page }) => {
     const sweep = readState().sweep; test.skip(!sweep?.id, 'needs a sweep made in this run');
-    await page.goto(`${ADMIN}/sweeps/${sweep.id}`);
+    await open(page, `${ADMIN}/sweeps/${sweep.id}`);
     const headers = (await page.getByRole('columnheader').allInnerTexts()).map(t => t.trim().toLowerCase());
     const col = name => headers.findIndex(t => t.startsWith(name));
     const row = page.getByRole('row', { name: new RegExp(settings.fanAccount.displayName) }).first();

@@ -1,30 +1,8 @@
-// Auctions: create hidden, check it is not listed but opens by link, then switch Public on
-// and check it appears on /auctions. Then bid and set a max bid as the signed-in fan.
+// Auctions: create hidden (start now in Pacific time, end in 30 days), check it is not listed but
+// opens by link, then switch Public on and check it appears on /auctions. Then bid and set a max bid.
 const h = require('./helpers');
-const { test, expect, ADMIN, SITE, qaName, slugify, saveState, readState, eventually, listingHas, gotoStep, pick, fillDate, daysFromNow, setSwitch, talent, toast } = h;
-
-async function createAuction(page, { title, isPublic, startingBid = 10 }) {
-  const slug = slugify(title);
-  await page.goto(`${ADMIN}/auctions/create`);
-  await page.locator('input[name="auctionInfo.title"]').fill(title);
-  const files = page.locator('main input[type=file]');
-  if (await files.count()) await files.nth(0).setInputFiles(h.asset('qa-cover.png'));
-  await gotoStep(page, 2);
-  await pick(page, page.getByRole('combobox').first(), talent().name);
-  await gotoStep(page, 4);
-  await page.locator('input[name="lotDetails.lotTitle"]').fill(`${title} lot`);
-  await fillDate(page.locator('input[name="rulesDates.startDate"]'), daysFromNow(0));
-  await fillDate(page.locator('input[name="rulesDates.endDate"]'), daysFromNow(45));
-  await page.locator('input[name="biddingSettings.startingBid"]').fill(String(startingBid));
-  await gotoStep(page, 5);
-  await page.locator('input[name="tracking.urlPath"]').fill(slug);
-  await setSwitch(page, 'Show in Public Collection', isPublic);
-  await gotoStep(page, 6);
-  await page.getByRole('button', { name: /create auction|submit|publish/i }).last().click();
-  await expect(page).not.toHaveURL(/\/create/, { timeout: 90000 });
-  const id = (page.url().match(/[0-9a-f]{8}-[0-9a-f-]{27}/) || [])[0] || null;
-  return { title, slug, id };
-}
+const { test, expect, ADMIN, SITE, qaName, saveState, readState, trackRecord, eventually, listingHas, gotoStep, setSwitch, toast, open, adminRow, settings } = h;
+const { createAuction, openAuctionEdit, saveAuction, placeBid } = require('./flows');
 
 test.describe.serial('Auctions @auctions', () => {
   test('create a hidden auction: not listed, opens by link @happy', async ({ page }) => {
@@ -37,14 +15,14 @@ test.describe.serial('Auctions @auctions', () => {
   test('switch Public on and rename: it appears on /auctions @happy', async ({ page }) => {
     const a = readState().auction; test.skip(!a?.id, 'needs the auction from the previous test');
     const newTitle = `${a.title} Updated`;
-    await page.goto(`${ADMIN}/auctions/${a.id}/edit`);
+    await openAuctionEdit(page, a.id);
     await page.locator('input[name="auctionInfo.title"]').fill(newTitle);
-    await gotoStep(page, 5);
+    await gotoStep(page, 5, 'input[name="tracking.urlPath"]');
     await setSwitch(page, 'Show in Public Collection', true);
-    await page.getByRole('button', { name: /save auction/i }).click();
-    await toast(page, /saved|updated|success/i);
-    saveState({ auction: { ...a, title: newTitle } });
-    const deadline = Date.now() + h.settings.siteRefreshWaitSeconds * 1000;
+    await saveAuction(page);
+    saveState({ auction: { ...a, title: newTitle, public: true } });
+    trackRecord({ kind: 'auction', id: a.id, title: newTitle, prevTitle: a.title, public: true });
+    const deadline = Date.now() + settings.siteRefreshWaitSeconds * 1000;
     let listed = false;
     while (!listed && Date.now() < deadline) { listed = await listingHas(page, '/auctions', newTitle); if (!listed) await page.waitForTimeout(15000); }
     expect(listed, 'public auction is listed on /auctions').toBe(true);
@@ -52,13 +30,7 @@ test.describe.serial('Auctions @auctions', () => {
 
   test('place a bid and a max bid, admin Bidders shows it @happy', async ({ page }) => {
     const a = readState().auction; test.skip(!a?.slug, 'needs the auction');
-    await page.goto(`${SITE}/auctions/${a.slug}`);
-    const bidBtn = page.getByRole('button', { name: /place bid|bid now|^bid \$/i }).first();
-    await bidBtn.click();
-    await page.getByRole('button', { name: /confirm|place bid/i }).last().click().catch(() => {});
-    await toast(page, /bid placed successfully/i);
-    await expect(page.getByText(/highest bidder/i).first()).toBeVisible({ timeout: 60000 });
-    // max bid
+    await placeBid(page, a);
     const maxSelect = page.locator('select').filter({ hasText: /\$/ }).first();
     if (await maxSelect.count()) {
       const options = await maxSelect.locator('option').allTextContents();
@@ -67,13 +39,15 @@ test.describe.serial('Auctions @auctions', () => {
     await page.getByRole('button', { name: /max bid/i }).first().click();
     await page.getByRole('button', { name: /confirm|set max/i }).last().click().catch(() => {});
     await toast(page, /max bid of \$/i);
-    await page.goto(`${ADMIN}/auctions/${a.id}`);
-    await expect(page.getByText(h.settings.fanAccount.displayName).first()).toBeVisible();
+    await open(page, `${ADMIN}/auctions/${a.id}`);
+    await expect(page.getByText(settings.fanAccount.displayName).first()).toBeVisible({ timeout: 30000 });
+    const row = await adminRow(page, 'auctions', a.title);
+    trackRecord({ kind: 'auction', id: a.id, title: a.title, adminRow: row.text });
   });
 
   test('a bid below the starting bid is refused @edge', async ({ page }) => {
     const a = readState().auction; test.skip(!a?.slug, 'needs the auction');
-    await page.goto(`${SITE}/auctions/${a.slug}`);
+    await open(page, `${SITE}/auctions/${a.slug}`);
     const custom = page.locator('input[type=number], input[inputmode=decimal]').first();
     test.skip(!(await custom.count()), 'this auction page has no custom bid box');
     await custom.fill('1');
@@ -81,10 +55,11 @@ test.describe.serial('Auctions @auctions', () => {
     await expect(page.getByText(/minimum|at least|higher/i).first()).toBeVisible();
   });
 
-  test('admin list shows the auction status and talent @edge', async ({ page }) => {
+  test('admin list shows the auction as Active and Live @edge', async ({ page }) => {
     const a = readState().auction; test.skip(!a?.title, 'needs the auction');
-    await page.goto(`${ADMIN}/auctions`);
-    await page.getByPlaceholder(/search/i).first().fill(a.title).catch(() => {});
-    await expect(page.getByText(a.title).first()).toBeVisible();
+    const row = await adminRow(page, 'auctions', a.title);
+    expect(row.text).toMatch(/Active/);
+    expect(row.text).toMatch(/Live/);
+    expect(row.text, 'times are shown in Pacific').toMatch(/PT/);
   });
 });

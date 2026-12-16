@@ -20,12 +20,13 @@ function send(type, data) {
 }
 function out(text) { log.push(text); if (log.length > 4000) log.shift(); send('log', text); }
 
-function start(label, args) {
+function start(label, args, cmd = process.execPath) {
   if (child) return false;
   current = { label, startedAt: new Date().toISOString() };
   log.length = 0;
   out(`> ${label}\n`);
-  child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, FORCE_COLOR: '0' } });
+  child = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, FORCE_COLOR: '0' } });
+  child.on('error', e => out(e.code === 'ENOENT' ? `\n${cmd} is not installed on this PC. See README, section "Worldwide load test".\n` : `\n${e.message}\n`));
   child.stdout.on('data', d => out(d.toString()));
   child.stderr.on('data', d => out(d.toString()));
   child.on('close', code => {
@@ -52,6 +53,7 @@ function flatten() {
       const last = (t.results || []).slice(-1)[0] || {};
       rows.push({
         file: spec.file, title: spec.title, group: trail.filter(Boolean).slice(-1)[0] || '',
+        tags: [...new Set(((trail.join(' ') + ' ' + spec.title).match(/@\w+/g) || []))],
         status: t.status === 'skipped' ? 'skipped' : (last.status || t.status),
         ms: last.duration || 0,
         error: last.error ? String(last.error.message || '').split('\n').slice(0, 4).join('\n') : ''
@@ -65,6 +67,20 @@ function summary() {
   const rows = flatten();
   const c = s => rows.filter(r => r.status === s).length;
   return { passed: c('passed') + c('expected'), failed: c('failed') + c('timedOut') + c('unexpected'), skipped: c('skipped') };
+}
+
+// Lists every test in tests/*.spec.js (file, group, title, tags) for the live flow diagram.
+function listTests() {
+  const dir = path.join(ROOT, 'tests');
+  const out = [];
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.spec.js')).sort()) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    const group = (src.match(/test\.describe(?:\.serial)?\(\s*'([^']+)'/) || [, ''])[1];
+    for (const m of src.matchAll(/\btest\(\s*'([^']+)'/g)) {
+      out.push({ file: f, group, title: m[1], tags: [...new Set(((group + ' ' + m[1]).match(/@\w+/g) || []))] });
+    }
+  }
+  return out;
 }
 
 function status() {
@@ -95,8 +111,14 @@ http.createServer(async (req, res) => {
   const p = url.pathname;
   if (p === '/') return serveFile(res, path.join(__dirname, 'index.html'));
   if (p === '/flow-map') return serveFile(res, path.join(__dirname, 'flow-map.html'));
+  if (p === '/live-flow') return serveFile(res, path.join(__dirname, 'live-flow.html'));
+  if (p === '/api/tests') return json(res, listTests());
   if (p === '/api/status') return json(res, status());
   if (p === '/api/results') return json(res, { rows: flatten(), summary: summary() });
+  if (p === '/api/live') {
+    const st = readJson(RUN_FILE, {});
+    return json(res, { now: new Date().toISOString(), records: st.records || [], live: st.live || null, liveCheckMinutes: Number(settings.liveCheckMinutes || 0), timeZone: settings.timeZone || 'America/Los_Angeles' });
+  }
   if (p === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`event: hello\ndata: ${JSON.stringify({ log: log.join(''), running: current })}\n\n`);
@@ -109,6 +131,28 @@ http.createServer(async (req, res) => {
     if (!fs.existsSync(STATE_FILE)) return json(res, { ok: false, error: 'Not signed in yet. Click "Sign in once", sign in to admin and to fandiem.co in the window that opens, then run again.' }, 400);
     const args = [CLI, 'test']; if (grep) args.push('--grep', grep);
     return json(res, { ok: start(label || 'Run tests', args) });
+  }
+  if (p === '/api/loadtest' && req.method === 'GET') {
+    const r = f => readJson(path.join(ROOT, 'results', f), null);
+    const byScenario = {}; for (const k of ['smoke', 'load', 'stress', 'spike', 'soak', 'rush', 'edge']) { const x = r(`loadtest-${k}.json`); if (x) byScenario[k] = x; }
+    return json(res, { last: r('loadtest.json'), byScenario, vitals: r('vitals.json'), history: r('loadtest-history.json') || [], settings: settings.loadTest || {} });
+  }
+  if (p === '/api/loadtest' && req.method === 'POST') {
+    const b = await body(req);
+    const lt = settings.loadTest || {};
+    const scenario = String(b.scenario || 'load');
+    if (!/^(smoke|load|stress|spike|soak|rush|edge|vitals|vitals-quick|worldwide)$/.test(scenario)) return json(res, { ok: false, error: 'Unknown load test.' }, 400);
+    const users = Math.min(Number(lt.maxUsers || 100), Math.max(1, Math.round(Number(b.users) || 10)));
+    const seconds = Math.min(4 * 3600, Math.max(10, Math.round(Number(b.seconds) || 60)));
+    const pctArg = (v, d) => String(Math.min(100, Math.max(0, Math.round(Number(v ?? d)))));
+    if (scenario.startsWith('vitals')) return json(res, { ok: start('Load test: browser speed on phones and networks', [path.join(ROOT, 'scripts', 'vitals.js'), ...(scenario === 'vitals-quick' ? ['--quick'] : [])]) });
+    if (scenario === 'worldwide') {
+      const profile = /^(smoke|load|stress|spike|soak)$/.test(b.profile) ? b.profile : 'load';
+      const args = [b.local ? 'run' : 'cloud', ...(b.local ? [] : ['run']), path.join(ROOT, 'k6', 'worldwide.js'), '-e', `PROFILE=${profile}`, '-e', `USERS=${users}`, '-e', `SITE=${String(settings.siteUrl || 'https://fandiem.co').replace('fandiem.com', 'fandiem.co')}`];
+      return json(res, { ok: start(`Load test: worldwide ${profile} with k6${b.local ? ' (this PC)' : ' cloud'}`, args, 'k6') });
+    }
+    const args = [path.join(ROOT, 'scripts', 'loadtest.js'), '--scenario', scenario, '--users', String(users), '--seconds', String(seconds), '--cold', pctArg(b.cold, lt.coldCachePercent ?? 20), '--full', pctArg(b.full, lt.fullPagePercent ?? 15)];
+    return json(res, { ok: start(`Load test: ${scenario}, ${users} people, ${seconds}s`, args) });
   }
   if (p === '/api/reset' && req.method === 'POST') { try { fs.unlinkSync(RUN_FILE); } catch {} return json(res, { ok: true }); }
   if (p === '/api/login' && req.method === 'POST') return json(res, { ok: start('Sign in once', [path.join(ROOT, 'scripts', 'login.js')]) });
