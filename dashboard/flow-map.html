@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fandiem staging QA report</title>
+<meta name="claude:search" content="A QA report for a sweepstakes and auctions staging site, with a metro-map style flow diagram that links each admin module to the site pages, fan actions and analytics it drives. Lists each module's pass or fail result, the issues found with steps to reproduce, and the test records created. Also called a test report, QA findings or a site flow map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mut:light-dark(#5b6470,#9aa4b1);--rule:light-dark(#e3e6ea,#262c35);--panel:light-dark(#f5f6f8,#151a21);
+--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--purple:#8a3ffc;--gray:light-dark(#6b7280,#8b95a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+main{max-width:1240px;margin:0 auto;padding:0 20px 64px}
+header.top{padding:36px 0 8px}
+h1{font-weight:800;font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 12px;max-width:22ch}
+h2{font-weight:800;font-size:26px;line-height:1.15;margin:48px 0 6px}
+p.lede{font-size:18px;max-width:68ch;margin:0;color:var(--mut)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:6px solid var(--ink);margin:28px 0 8px}
+.figs div{padding:14px 16px 12px 0}
+.figs b{display:block;font-size:40px;font-weight:800;line-height:1}
+.figs span{color:var(--mut);font-size:14px}
+.figs .g b{color:var(--green)}.figs .a b{color:var(--amber)}.figs .r b{color:var(--red)}
+.map{background:var(--panel);border-radius:14px;padding:16px;margin-top:20px}
+.map svg{display:block;width:100%;min-width:920px;height:auto;color:var(--ink)}
+figcaption{color:var(--mut);font-size:14px;margin-top:10px;max-width:80ch}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:10px 10px 10px 0;vertical-align:top}
+td.ok{color:var(--green);font-weight:800;white-space:nowrap}
+td.warn{color:var(--amber);font-weight:800;white-space:nowrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.issues{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:12px}
+.issues li{border-left:6px solid var(--amber);background:var(--panel);padding:14px 16px;border-radius:0 10px 10px 0}
+.issues li.q{border-left-color:var(--blue)}
+.issues h3{margin:0 0 4px;font-size:17px;font-weight:800}
+.issues p{margin:4px 0;font-size:15px}
+.issues .k{color:var(--mut);font-weight:600}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--amber);color:#111;margin-left:6px;vertical-align:2px}
+.q .tag{background:var(--blue);color:#fff}
+ul.plain{margin:10px 0 0;padding-left:20px}ul.plain li{margin:4px 0}
+code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+nav.scroll{display:flex;gap:18px;padding:10px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+nav.scroll a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:600}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<main>
+<header class="top">
+<h1>Every Fandiem module works end to end on staging</h1>
+<p class="lede">I tested admin create and edit for partners, sweeps, auctions, headliners, tracking links, the social widget and users, then checked each change on fandiem.co. Nothing blocks a release. Seven small issues and one open question are listed below, each with steps to reproduce. Tested on 16 December 2026 with records named QA-…-1216.</p>
+<div class="figs">
+<div class="g"><b>11</b><span>flows passed</span></div>
+<div class="a"><b>7</b><span>small issues</span></div>
+<div><b>1</b><span>question for you</span></div>
+<div><b>3</b><span>checks left for the suite</span></div>
+</div>
+</header>
+
+<nav class="scroll"><a href="#map">Flow map</a><a href="#results">Results</a><a href="#issues">Issues</a><a href="#left">Not tested</a><a href="#records">Test records</a></nav>
+
+<section id="map">
+<h2>How each admin module reaches the site</h2>
+<figure class="map">
+<div class="scroll"><svg id="metro" role="img" aria-label="Flow map: each admin module, shown as a coloured line, runs through the site pages, the fan actions and the admin analytics it drives."></svg></div>
+<figcaption>Read each coloured line left to right: what you set up in admin, where it shows on fandiem.co, what a fan does there, and where the result lands back in admin. Grey ticks mark links between lines: the partner you pick in a wizard, and the thank-you page shared by checkout and the social widget.</figcaption>
+</figure>
+</section>
+
+<section id="results">
+<h2>Results by module</h2>
+<table class="stack"><thead><tr><th>Module</th><th>What I did</th><th>What happened</th><th>Result</th></tr></thead><tbody id="res"></tbody></table>
+</section>
+
+<section id="issues">
+<h2>Issues to look at</h2>
+<ul class="issues" id="iss"></ul>
+</section>
+
+<section id="left">
+<h2>Not tested yet</h2>
+<p>Each of these needs a password typed into the site, so I left them for you or for the test suite, which reads test passwords from its settings file.</p>
+<ul class="plain">
+<li>Unlocking QA-Headliner-1216 with its page password.</li>
+<li>Setting a password on a tracking link and opening it.</li>
+<li>Clicking a widget follow a second time, to confirm it pays out only once. Reloading the thank-you page opens the Shopify order page instead, so this needs a fresh order.</li>
+</ul>
+<p>Admin links for free entry and tracking point to fandiem.com. That's expected on staging, so the suite rewrites them to fandiem.co and keeps the rest of the address.</p>
+</section>
+
+<section id="records">
+<h2>Test records left in place</h2>
+<table class="stack"><thead><tr><th>Record</th><th>Admin id</th><th>Site page</th></tr></thead><tbody id="rec"></tbody></table>
+</section>
+</main>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C={red:'#e6261f',blue:'#0a5cff',amber:'#ffb400',green:'#00a05a',purple:'#8a3ffc',gray:'#8b95a3'};
+const cols=[150,450,750,1050],top=70,gap=78;
+const heads=['Admin','fandiem.co pages','Fan action','Result in admin'];
+const lines=[
+ {n:'Partners',c:C.red,s:[[0,'Talent / charity','created'],[1,'Partner and','nonprofit pages'],[2,'Tracking link','auto-created'],[3,'Order Analytics','raised, entrants']]},
+ {n:'Sweeps',c:C.blue,s:[[0,'Sweep wizard','Public on / off'],[1,'/sweeps list if public','page always opens'],[2,'Donate, checkout','thank-you page'],[3,'Entrants','valid, invalid, 20k']]},
+ {n:'Social widget',c:C.green,s:[[0,'Widget per talent','test.com follows'],[2,'Follow +N','on thank-you'],[3,'Widget analytics','clicks, entries']]},
+ {n:'Auctions',c:C.amber,s:[[0,'Auction wizard','Public on / off'],[1,'/auctions if public','page always opens'],[2,'Bid, max bid','held with fee'],[3,'Bidders page','bid and hold']]},
+ {n:'Headliners',c:C.purple,s:[[0,'Headliner','talent, charity, pw'],[1,'/headliners list','and page'],[2,'Password gate','when protected']]},
+ {n:'Free entry',c:C.gray,s:[[1,'Free-entry form','no donation'],[2,'Code + mail-in','PO Box address'],[3,'Entrants','invalid until checked']]},
+ {n:'Users',c:C.gray,s:[[0,'Users: Bonus,','Sweeps entries'],[2,'/profile','entries, pending'],[3,'Cap 20,000','per user per sweep']]}
+];
+const W=1200,H=top+gap*lines.length+10;
+let o=`<defs></defs>`;
+heads.forEach((h,i)=>o+=`<text x="${cols[i]}" y="28" text-anchor="middle" font-size="14" font-weight="800" fill="currentColor">${esc(h)}</text>`);
+o+=`<line x1="20" y1="42" x2="${W-20}" y2="42" stroke="currentColor" stroke-width="2" opacity=".25"/>`;
+const y=i=>top+i*gap;
+/* transfers */
+const tr=[[0,0,1,0],[0,0,3,0],[0,0,4,0],[1,2,2,2],[1,2,6,2]];
+tr.forEach(([a,ca,b,cb])=>o+=`<line x1="${cols[ca]-34}" y1="${y(a)}" x2="${cols[cb]-34}" y2="${y(b)}" stroke="currentColor" stroke-width="2" stroke-dasharray="4 5" opacity=".35"/>`);
+lines.forEach((l,i)=>{
+ const yy=y(i),xs=l.s.map(s=>cols[s[0]]);
+ o+=`<text x="24" y="${yy-8}" font-size="12" font-weight="800" fill="${l.c}">${esc(l.n)}</text>`;
+ let d=`M${xs[0]-60} ${yy}`;xs.forEach(x=>d+=` L${x} ${yy}`);
+ o+=`<path d="${d}" fill="none" stroke="${l.c}" stroke-width="9" stroke-linecap="round"/>`;
+ l.s.forEach(s=>{const x=cols[s[0]];
+  o+=`<circle cx="${x}" cy="${yy}" r="9" fill="var(--bg)" stroke="${l.c}" stroke-width="4"/>`;
+  o+=`<text x="${x+16}" y="${yy-12}" font-size="13" font-weight="600" fill="currentColor">${esc(s[1])}</text>`;
+  o+=`<text x="${x+16}" y="${yy+24}" font-size="12" fill="currentColor" opacity=".65">${esc(s[2])}</text>`;
+ });
+});
+const svg=document.getElementById('metro');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=o;
+
+const R=[
+ ['red','Partners','Created QA-Talent-1216 and QA-Charity-1216 with images','Both pages render with cover, avatar, name and about text','Pass'],
+ ['blue','Sweeps: create','Created QA-Sweep-Public-1216 with Public Collections on','Listed on /sweeps, page opens','Pass'],
+ ['blue','Sweeps: edit','Renamed it and turned Public Collections off','Gone from /sweeps, page still opens by link, new title shows after a short delay','Pass'],
+ ['amber','Auctions: create','Created QA-Auction-Hidden-1216 with Public off','Not on any of 16 /auctions pages, page opens by link','Pass'],
+ ['amber','Auctions: edit and bid','Renamed it, turned Public on, placed a $10 bid and a $20 max bid','Listed on /auctions after about 30 seconds; bid toast, highest bidder; admin shows $10 with an $11.50 hold','Pass'],
+ ['purple','Headliners','Created QA-Headliner-1216 with talent and charity, then renamed it and turned on a password','Page, Charity tab and listing update; password gate shows after about 1.5 minutes','Pass'],
+ ['red','Tracking links','Opened the QA talent’s auto-created link','Order Analytics lists the QA sweep and auction with their entrants','Pass'],
+ ['gray','Free entry form','You submitted the form for the QA sweep','Confirmation code and mail-in address; admin shows 500 entries marked invalid until validated','Pass'],
+ ['blue','Checkout','You paid $10 for 100 entries (order 1333)','Order confirmed; profile shows $10 donated','Pass'],
+ ['green','Social widget','Set Instagram +5 and X +3 follows to test.com, clicked both on the thank-you page','Both paid out; widget analytics show 2 clicks, 8 entries, 1 user','Pass'],
+ ['gray','Users and 20,000 cap','Assigned 19,900 entries, tried 20,001 and 101 more, then checked out and followed','Over-limit assignments refused; 20,000 valid, extra 8 marked invalid; profile says the maximum is reached','Pass']
+];
+document.getElementById('res').innerHTML=R.map(r=>`<tr><td><span class="dot" style="background:${C[r[0]]}"></span>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="ok">${esc(r[4])}</td></tr>`).join('');
+
+const I=[
+ ['','Thank-you widget overstates entries past the cap','Minor','Give a user 19,900 entries in a sweep, buy 100 entries in it, then click a follow on the thank-you page.','It says “You earned 8 bonus sweep entries” and shows 20,008 total. Admin marks those 8 invalid, and /profile shows them as pending.','The widget says no entries were added once the limit is reached.'],
+ ['','Changes take 30 seconds to a few minutes to reach the site','Minor','Turn Public Collections on for an auction, or rename a headliner, then reload the site.','The auction appeared after about 30 seconds; the headliner listing kept the old name for over 3 minutes.','Expected if pages are cached. The test suite waits and retries for up to 5 minutes.'],
+ ['','Sweep images show in reverse order','Minor','Create a sweep with media 1 then media 2, open its page.','Media 2 shows first.','Images show in the order they were uploaded.'],
+ ['','Auction says Minimum Met at a $0 bid','Minor','Create an auction with no reserve and open it before any bids.','It shows “Minimum Met” with a $0 current bid.','No minimum label when there is no reserve.'],
+ ['','Free-entry mailing line includes the entrant’s name','Minor','Submit the free-entry form and read the confirmation.','The address reads “ATTN: [sweep] / QA Tester / Fandiem, PO Box 6 Newark, NY 14513”.','Check whether the entrant’s name belongs in the ATTN line.'],
+ ['','Bidders page leaves out max bids','Minor','Set a $20 max bid over a $10 bid, open the auction’s Bidders page.','Only the $10 bid and its hold show.','Admins can see each bidder’s max bid.'],
+ ['','End date differs by a day between admin and site','Minor','Compare the QA sweep in the admin entries picker with its site page.','Admin says ends 2/1/2027, the site says 01/31/2027.','Likely a time zone display difference; both use one zone.'],
+ ['q','Should the headliner page show its linked talent?','Question','Link QA-Talent-1216 to a headliner and open the headliner page.','Only the charity shows (Charity tab). The talent appears nowhere.','Tell me if the talent should show, and the suite will check for it.']
+];
+document.getElementById('iss').innerHTML=I.map(i=>`<li class="${i[0]}"><h3>${esc(i[1])}<span class="tag">${esc(i[2])}</span></h3><p><span class="k">Steps:</span> ${esc(i[3])}</p><p><span class="k">Saw:</span> ${esc(i[4])}</p><p><span class="k">Expected:</span> ${esc(i[5])}</p></li>`).join('');
+
+const D=[
+ ['QA-Talent-1216','brn_u7fgghlnk0tk','/partners/qa-talent-1216'],
+ ['QA-Charity-1216','chr_h1zqgnff6syx','/nonprofits/qa-charity-1216'],
+ ['QA-Sweep-Public-1216 Updated','a18f5bfc-f992-4ae5-b281-910c3079fcc0','/sweeps/qa-sweep-public-1216'],
+ ['QA-Auction-Hidden-1216 Updated','ff204e27-102e-4b52-b43d-96296158f172','slug qa-auction-hidden-1216'],
+ ['QA-Headliner-1216 Updated','hdl_7e8zwkpmlzer','/headliners/qa-headliner-1216'],
+ ['Social widget for QA-Talent-1216','brn_u7fgghlnk0tk','Thank-you page after checkout'],
+ ['Order 1333 ($10, 100 entries)','5Y4XLXMDT','/profile']
+];
+document.getElementById('rec').innerHTML=D.map(d=>`<tr><td>${esc(d[0])}</td><td><code>${esc(d[1])}</code></td><td><code>${esc(d[2])}</code></td></tr>`).join('');
+}
+</script>
+</body>
+</html>

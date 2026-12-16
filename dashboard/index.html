@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fandiem QA dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mut:light-dark(#5b6470,#9aa4b1);--rule:light-dark(#e3e6ea,#262c35);--panel:light-dark(#f5f6f8,#151a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--purple:#8a3ffc;--gray:#8b95a3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.05;margin:0 0 6px}
+h2{font-size:20px;font-weight:800;margin:28px 0 10px}
+.sub{color:var(--mut);margin:0}
+.checks{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.chk{padding:8px 12px;border-radius:99px;background:var(--panel);font-size:14px;font-weight:600}
+.chk.ok::before{content:"● ";color:var(--green)}.chk.no::before{content:"● ";color:var(--red)}
+button{font:600 15px Figtree,system-ui;border:0;border-radius:10px;padding:11px 16px;min-height:44px;cursor:pointer;background:var(--panel);color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.big{background:var(--green);color:#fff;font-size:18px;padding:16px 22px}
+button.edge{background:var(--amber);color:#111}
+button.stop{background:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.hero{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.mod{background:var(--panel);border-radius:12px;padding:14px;border-left:8px solid var(--c)}
+.mod h3{margin:0 0 2px;font-size:17px}
+.mod p{margin:0 0 10px;color:var(--mut);font-size:14px}
+.mod .b{display:flex;gap:8px;flex-wrap:wrap}
+.mod .st{font-size:13px;margin-top:8px;color:var(--mut)}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+pre{background:#0b0e12;color:#d7dee8;border-radius:12px;padding:14px;height:440px;overflow:auto;font:12.5px/1.45 ui-monospace,Consolas,monospace;margin:0;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 8px 7px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:13px}
+.s-passed,.s-expected{color:var(--green);font-weight:800}.s-failed,.s-timedOut,.s-unexpected{color:var(--red);font-weight:800}.s-skipped{color:var(--mut)}
+.err{white-space:pre-wrap;font-size:12px;color:var(--red)}
+.links a{margin-right:16px;color:var(--blue);font-weight:600}
+.tot{display:flex;gap:22px;margin:4px 0 10px}.tot b{font-size:28px;display:block;line-height:1}
+.scroll{max-height:440px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Fandiem QA dashboard</h1>
+<p class="sub">Runs on this PC against staging: partners.fandiem.co and fandiem.co. New records are named QA-… and left in place.</p>
+<div class="checks" id="checks"></div>
+<div class="hero">
+  <button class="big" data-grep="@happy" data-label="Full happy flow">Run full happy flow</button>
+  <button class="edge" data-grep="@edge" data-label="All edge cases">Run all edge cases</button>
+  <button data-grep="" data-label="Everything">Run everything</button>
+  <button id="login">Sign in once</button>
+  <button id="reset" title="Next run creates fresh QA records">Start fresh records</button>
+  <button class="stop" id="stop" disabled>Stop</button>
+</div>
+
+<h2>Modules</h2>
+<div class="grid" id="mods"></div>
+
+<div class="two">
+  <section><h2>Live output</h2><pre id="log">Nothing running yet.</pre></section>
+  <section><h2>Last run</h2><div class="tot" id="tot"></div><div class="scroll"><table><thead><tr><th>Test</th><th>Result</th><th>Time</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="links"><a href="/report/" target="_blank">Full report with screenshots</a><a href="/flow-map" target="_blank">Flow map</a></p></section>
+</div>
+<h2>Run history</h2>
+<table><thead><tr><th>Run</th><th>Started</th><th>Passed</th><th>Failed</th><th>Skipped</th></tr></thead><tbody id="hist"></tbody></table>
+</main>
+<script>
+{
+const MODS=[
+ ['partners','Partners','Talent and charity create, public pages','var(--red)'],
+ ['sweeps','Sweeps','Wizard, Public Collections on/off, edit','var(--blue)'],
+ ['auctions','Auctions','Hidden then public, bid, max bid','var(--amber)'],
+ ['headliners','Headliners','Create, listing, rename, password gate','var(--purple)'],
+ ['tracking','Tracking links','Auto link, Order Analytics','var(--red)'],
+ ['widget','Social widget','test.com follows, analytics','var(--green)'],
+ ['users','Users and cap','Assign entries, 20,000 per user','var(--gray)'],
+ ['freeentry','Free entry','Form, you tick the CAPTCHA','var(--gray)'],
+ ['checkout','Checkout','Staging card, thank-you widget, profile','var(--blue)']
+];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+$('mods').innerHTML=MODS.map(m=>`<div class="mod" style="--c:${m[3]}"><h3>${esc(m[1])}</h3><p>${esc(m[2])}</p><div class="b">
+<button data-grep="@${m[0]}.*@happy" data-label="${esc(m[1])}: happy">Happy</button>
+<button class="edge" data-grep="@${m[0]}.*@edge" data-label="${esc(m[1])}: edge cases">Edge cases</button>
+<button data-grep="@${m[0]}" data-label="${esc(m[1])}: all">All</button></div><div class="st" id="st-${m[0]}"></div></div>`).join('');
+let running=false;
+let signedIn=false;
+function setRunning(r){running=!!r;document.querySelectorAll('button[data-grep]').forEach(b=>{b.disabled=running||!signedIn;b.title=signedIn?'':'Click Sign in once first'});document.querySelectorAll('#login,#reset').forEach(b=>b.disabled=running);$('stop').disabled=!running}
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.grep!==undefined){const r=await post('/api/run',{grep:b.dataset.grep,label:b.dataset.label});if(!r.ok)$('log').textContent=r.error||'Another run is still going.';}
+ if(b.id==='login')await post('/api/login');
+ if(b.id==='stop')await post('/api/stop');
+ if(b.id==='reset'){await post('/api/reset');status()}
+});
+const ev=new EventSource('/api/events');
+ev.addEventListener('hello',e=>{const d=JSON.parse(e.data);if(d.log)$('log').textContent=d.log;setRunning(d.running)});
+ev.addEventListener('log',e=>{const l=$('log');if(!running){l.textContent='';setRunning(true)}l.textContent+=JSON.parse(e.data);l.scrollTop=l.scrollHeight});
+ev.addEventListener('done',()=>{setRunning(false);results();status()});
+async function status(){const s=await (await fetch('/api/status')).json();
+ const c=[[s.installed,s.installed?'Playwright installed':'Run npm run setup'],[s.signedIn,s.signedIn?'Signed in (saved '+new Date(s.signedInAt).toLocaleString()+')':'Not signed in: click Sign in once'],[s.cardReady,s.cardReady?'Test card set':'No test card in settings.json (checkout skips)'],[s.settingsFile==='settings.json','Using '+s.settingsFile]];
+ $('checks').innerHTML=c.map(x=>`<span class="chk ${x[0]?'ok':'no'}">${esc(x[1])}</span>`).join('');
+ signedIn=!!s.signedIn;setRunning(s.running);
+ $('hist').innerHTML=(s.history||[]).map(h=>`<tr><td>${esc(h.label)}</td><td>${esc(new Date(h.startedAt).toLocaleString())}</td><td class="s-passed">${h.summary?.passed??''}</td><td class="s-failed">${h.summary?.failed??''}</td><td>${h.summary?.skipped??''}</td></tr>`).join('')||'<tr><td colspan="5">No runs yet.</td></tr>';}
+async function results(){const r=await (await fetch('/api/results')).json();
+ $('tot').innerHTML=`<span><b style="color:var(--green)">${r.summary.passed}</b>passed</span><span><b style="color:var(--red)">${r.summary.failed}</b>failed</span><span><b>${r.summary.skipped}</b>skipped</span>`;
+ $('rows').innerHTML=r.rows.map(x=>`<tr><td>${esc(x.group)} · ${esc(x.title)}${x.error?`<div class="err">${esc(x.error)}</div>`:''}</td><td class="s-${esc(x.status)}">${esc(x.status)}</td><td>${(x.ms/1000).toFixed(1)}s</td></tr>`).join('')||'<tr><td colspan="3">No results yet.</td></tr>';
+ for(const m of MODS){const mine=r.rows.filter(x=>x.group.includes('@'+m[0]));const f=mine.filter(x=>/failed|timedOut|unexpected/.test(x.status)).length,p=mine.filter(x=>/passed|expected/.test(x.status)).length;$('st-'+m[0]).textContent=mine.length?`Last run: ${p} passed, ${f} failed`:''}}
+status();results();
+}
+</script>
+</body>
+</html>
