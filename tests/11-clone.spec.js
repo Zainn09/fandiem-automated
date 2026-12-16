@@ -22,8 +22,13 @@ async function cloneOne(page, kind) {
   await row.waitFor({ state: 'visible', timeout: 30000 });
   const before = page.url();
   await row.locator('button[aria-label^="Duplicate"], button[title^="Duplicate"]').first().click();
-  const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: /duplicate|confirm|yes|continue|create/i }).first();
-  if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) await confirm.click();
+  // Duplicate asks in a small popover with No / Yes ("A copy will be created with all settings and dates
+  // pre-filled"). The popover has no dialog role, so find its Yes button by text anywhere on the page.
+  const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: /duplicate|confirm|yes|continue|create/i })
+    .or(page.locator('button').filter({ hasText: /^\s*yes\s*$/i })).first();
+  await confirm.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+  if (await confirm.isVisible().catch(() => false)) await confirm.click();
+  await page.waitForURL(u => /\/(create|edit)/.test(String(u)), { timeout: 20000 }).catch(() => {});
   await settle(page, 2500);
 
   let mode;

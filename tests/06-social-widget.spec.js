@@ -18,16 +18,21 @@ async function urlBoxIndex(page, platform) {
 async function setAction(page, a) {
   const head = header(page, a.platform);
   await head.waitFor({ state: 'visible', timeout: 30000 });
-  if (!/action/i.test(await head.innerText())) { await head.click(); await settle(page, 600); }
+  const added = /action/i.test(await head.innerText());
+  // A new platform: one click opens its action picker (Follow, Visit Profile...).
+  // An added one: the URL box may already show; if not, one click opens it.
+  // Never click the row twice, because the second click closes it again.
   let idx = await urlBoxIndex(page, a.platform);
-  if (idx < 0) { await header(page, a.platform).click(); await settle(page, 600); idx = await urlBoxIndex(page, a.platform); }
+  if (idx < 0) { await head.click(); await settle(page, 600); idx = await urlBoxIndex(page, a.platform); }
   if (idx < 0) {
-    // A new platform with no action yet: add the action (Follow, Visit Profile...).
-    await header(page, a.platform).locator(`xpath=following::button[normalize-space()="${a.action}"][1]`).click();
+    const pickAction = head.locator(`xpath=following::*[self::button or self::a or @role="button"][normalize-space()="${a.action}"][1]`);
+    if (!(await pickAction.isVisible().catch(() => false))) { await head.click(); await settle(page, 600); }
+    await pickAction.waitFor({ state: 'visible', timeout: 15000 });
+    await pickAction.click();
     await settle(page, 600);
     idx = await urlBoxIndex(page, a.platform);
   }
-  expect(idx, `${a.platform} has a URL box`).toBeGreaterThanOrEqual(0);
+  expect(idx, `${a.platform} has a URL box${added ? '' : ' after adding the ' + a.action + ' action'}`).toBeGreaterThanOrEqual(0);
   const url = page.locator('main input').nth(idx);
   await url.fill(settings.socialWidget.url);
   const entries = url.locator('xpath=following::input[@type="number"][1]');
@@ -61,7 +66,11 @@ test.describe.serial('Social widget @widget', () => {
     await li.waitFor({ state: 'visible', timeout: 30000 });
     test.skip(/action/i.test(await li.innerText()), 'LinkedIn already added');
     await li.click(); await settle(page, 600);
-    if ((await urlBoxIndex(page, 'LinkedIn')) < 0) await li.locator('xpath=following::button[normalize-space()="Follow"][1]').click();
+    if ((await urlBoxIndex(page, 'LinkedIn')) < 0) {
+      const follow = li.locator('xpath=following::*[self::button or self::a or @role="button"][normalize-space()="Follow"][1]');
+      if (!(await follow.isVisible().catch(() => false))) { await li.click(); await settle(page, 600); }
+      await follow.click();
+    }
     const idx = await urlBoxIndex(page, 'LinkedIn');
     if (idx >= 0) await page.locator('main input').nth(idx).fill('');
     await page.getByRole('button', { name: /save configuration/i }).click();

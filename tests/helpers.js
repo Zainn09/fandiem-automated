@@ -228,11 +228,22 @@ async function choose(page, openerText, name) {
   const opener = page.locator('main [role=combobox], main button[aria-haspopup]').filter({ hasText: openerText }).first();
   await opener.waitFor({ state: 'visible', timeout: 30000 });
   await opener.click();
-  const pop = page.locator('[data-radix-popper-content-wrapper], [role=dialog], [role=listbox]').last();
+  // The picker is a Radix popover: an outer wrapper holds the search box ("Search brands...") and an inner
+  // listbox holds the options. Search in the wrapper, because a new talent or charity is not in the
+  // first page of options until you type its name.
+  const pop = page.locator('[data-radix-popper-content-wrapper]').last()
+    .or(page.locator('[role=dialog]').last()).first();
   await pop.waitFor({ state: 'visible', timeout: 15000 });
-  const search = pop.locator('input').first();
-  if (await search.count()) { await search.fill(name); await settle(page, 800); }
-  const option = pop.getByRole('option', { name: new RegExp(`^${esc(name)}\\b`, 'i') }).first();
+  const search = pop.locator('input:not([type=hidden])').first();
+  if (await search.count()) {
+    await search.fill(name);
+  } else {
+    await page.keyboard.type(name, { delay: 20 });
+  }
+  await settle(page, 1000);
+  // An option reads "QA-Talent-1217-0139" then its username "qa-talent-1217-0139" with no space between,
+  // so match the name at the start, case and all.
+  const option = page.getByRole('option').filter({ hasText: new RegExp(`^\\s*${esc(name)}`) }).first();
   await option.waitFor({ state: 'visible', timeout: 30000 });
   await option.click();
   await page.keyboard.press('Escape').catch(() => {});
