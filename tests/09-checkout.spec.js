@@ -13,7 +13,10 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
     const donate = page.getByRole('button', { name: /^donate \$10/i }).first();
     await donate.waitFor({ state: 'visible', timeout: 60000 });
     await donate.click();
-    await page.getByRole('button', { name: /proceed to checkout/i }).click();
+    // The cart drawer slides in; its checkout control is a link ("Proceed to Checkout now"), not a button.
+    const goCheckout = page.locator('a, button, [role=button]').filter({ hasText: /proceed to checkout/i }).first();
+    await goCheckout.waitFor({ state: 'visible', timeout: 30000 });
+    await goCheckout.click();
     await page.waitForURL(/\/cn\//, { timeout: 60000 });
     const token = page.url().match(/\/cn\/([^/?]+)/)[1];
     if (!page.url().includes(settings.checkout.checkoutHost) || !page.url().includes('skip_shop_pay')) {
