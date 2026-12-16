@@ -77,6 +77,15 @@
     "trackingLink": ""
   },
   "entryCap": 20000,
+  "membership": {
+    "_note": "The Fandiem Club membership tests (tests/13-membership.spec.js). Tier prices and credits are read from admin Membership > Edit, so they don't need to be typed here.",
+    "pagePath": "/prizes/tfc-quarterlyprize",
+    "prizeTitle": "Win The Fandiem Club Quarterly Prize",
+    "allowEntrySpend": true,
+    "spendEntries": 1,
+    "allowSubscriptionChanges": false,
+    "buyTier": "Front Row"
+  },
   "loadTest": {
     "_note": "Load tests read public fandiem.co pages only (GET and HEAD): no sign-in, bids, orders or forms. users = people browsing at once. Shopify and Cloudflare can block heavy traffic from one address, so start small.",
     "users": 10,
