@@ -110,8 +110,9 @@ http.createServer(async (req, res) => {
     const args = [CLI, 'test']; if (grep) args.push('--grep', grep);
     return json(res, { ok: start(label || 'Run tests', args) });
   }
-  if (p === '/api/reset' && req.method === 'POST') { try { fs.unlinkSync(RUN_FILE); } catch { } return json(res, { ok: true }); }
+  if (p === '/api/reset' && req.method === 'POST') { try { fs.unlinkSync(RUN_FILE); } catch {} return json(res, { ok: true }); }
   if (p === '/api/login' && req.method === 'POST') return json(res, { ok: start('Sign in once', [path.join(ROOT, 'scripts', 'login.js')]) });
+  if (p === '/api/save-login' && req.method === 'POST') { fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true }); fs.writeFileSync(path.join(path.dirname(STATE_FILE), 'save-now.flag'), '1'); return json(res, { ok: true }); }
   if (p === '/api/stop' && req.method === 'POST') { if (child) child.kill(); return json(res, { ok: true }); }
   if (p.startsWith('/report')) {
     const rel = decodeURIComponent(p.replace(/^\/report\/?/, '')) || 'index.html';
@@ -121,6 +122,3 @@ http.createServer(async (req, res) => {
   }
   res.writeHead(404); res.end('Not found');
 }).listen(PORT, '127.0.0.1', () => console.log(`Fandiem QA dashboard: http://localhost:${PORT}`));
-
-
-

@@ -1,7 +1,6 @@
 // Playwright config for the Fandiem staging QA suite.
 const { defineConfig } = require('@playwright/test');
-const { settings, STATE_FILE } = require('./tests/settings');
-const fs = require('fs');
+const { settings } = require('./tests/settings');
 
 module.exports = defineConfig({
   testDir: './tests',
@@ -17,12 +16,8 @@ module.exports = defineConfig({
   ],
   use: {
     headless: settings.headless,
-    launchOptions: { slowMo: settings.slowMoMs },
     viewport: { width: 1440, height: 900 },
-    storageState: fs.existsSync(STATE_FILE) ? STATE_FILE : undefined,
-    screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-    trace: 'retain-on-failure',
+    // Screenshots on failure are taken by the page fixture in tests/helpers.js.
     actionTimeout: 20 * 1000,
     navigationTimeout: 60 * 1000
   }

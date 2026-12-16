@@ -1,8 +1,8 @@
 // Shared helpers: fandiem.com -> fandiem.co rewrite, record names, run state, waiting for the site cache.
 const fs = require('fs');
 const path = require('path');
-const { test: base, expect } = require('@playwright/test');
-const { settings, RUN_FILE, ASSETS, STATE_FILE } = require('./settings');
+const { test: base, expect, chromium } = require('@playwright/test');
+const { settings, RUN_FILE, ASSETS, STATE_FILE, PROFILE_DIR } = require('./settings');
 
 const ADMIN = settings.adminUrl.replace(/\/$/, '');
 const SITE = settings.siteUrl.replace(/\/$/, '');
@@ -12,17 +12,57 @@ function toStaging(url) {
   return url.replace(/^https?:\/\/(www\.)?fandiem\.com/i, SITE);
 }
 
+// Opens your installed Chrome with the suite's own saved profile (.auth/chrome-profile).
+// You sign in there once with "Sign in once"; every run reuses that profile, like a normal Chrome window.
+async function openProfile() {
+  const opts = {
+    headless: settings.headless,
+    slowMo: settings.slowMoMs,
+    viewport: { width: 1440, height: 900 },
+    acceptDownloads: true
+  };
+  try {
+    return await chromium.launchPersistentContext(PROFILE_DIR, { ...opts, channel: settings.browserChannel || 'chrome' });
+  } catch (e) {
+    if (/user data directory is already in use|ProcessSingleton|lock/i.test(String(e))) {
+      throw new Error('The suite\'s Chrome profile is already open. Close the other test window and run again.');
+    }
+    // No installed Chrome: fall back to Playwright's own Chromium with the same profile folder.
+    return chromium.launchPersistentContext(PROFILE_DIR, opts);
+  }
+}
+
 const test = base.extend({
-  context: async ({ context }, use) => {
-    await context.route(/^https?:\/\/(www\.)?fandiem\.com\//i, route =>
+  profile: [async ({}, use) => {
+    const ctx = await openProfile();
+    await ctx.route(/^https?:\/\/(www\.)?fandiem\.com\//i, route =>
       route.fulfill({ status: 302, headers: { location: toStaging(route.request().url()) } }));
-    await use(context);
+    await use(ctx);
+    await ctx.close().catch(() => {});
+  }, { scope: 'worker' }],
+  context: async ({ profile }, use) => { await use(profile); },
+  page: async ({ profile }, use, testInfo) => {
+    const page = await profile.newPage();
+    await use(page);
+    if (testInfo.status !== testInfo.expectedStatus) {
+      const shot = await page.screenshot({ fullPage: true }).catch(() => null);
+      if (shot) await testInfo.attach('screenshot', { body: shot, contentType: 'image/png' });
+    }
+    // Close the extra tabs this test opened, keep the browser window.
+    for (const p of profile.pages()) if (p !== profile.pages()[0]) await p.close().catch(() => {});
+  },
+  // A signed-out browser for checks that must not touch your saved sign-in (e.g. a password gate).
+  guestPage: async ({}, use) => {
+    const b = await chromium.launch({ headless: settings.headless, slowMo: settings.slowMoMs });
+    const page = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    await use(page);
+    await b.close().catch(() => {});
   }
 });
 
 test.beforeAll(() => {
   if (!fs.existsSync(STATE_FILE)) {
-    throw new Error('No saved sign-in yet. Click "Sign in once" on the dashboard (or run npm run login) first.');
+    throw new Error('Not signed in yet. Click "Sign in once" on the dashboard, sign in to admin and fandiem.co in the Chrome window, then run again.');
   }
 });
 

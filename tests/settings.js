@@ -10,7 +10,9 @@ module.exports = {
   settings,
   ROOT,
   SETTINGS_FILE: file,
-  STATE_FILE: path.join(ROOT, '.auth/state.json'),
+  // The suite runs in its own Chrome profile; this file only marks that you finished signing in there.
+  STATE_FILE: path.join(ROOT, '.auth/signed-in.json'),
+  PROFILE_DIR: path.join(ROOT, '.auth/chrome-profile'),
   RUN_FILE: path.join(ROOT, 'results/run-state.json'),
   ASSETS: path.join(ROOT, 'assets')
 };

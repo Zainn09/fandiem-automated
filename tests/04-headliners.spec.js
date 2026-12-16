@@ -44,9 +44,8 @@ test.describe.serial('Headliners @headliners', () => {
     await eventually(page, `${SITE}/headliners?sortBy=new`, async () => page.getByText(newName).first().isVisible(), 'New name in listing');
   });
 
-  test('a wrong page password is refused @edge', async ({ page }) => {
+  test('a wrong page password is refused @edge', async ({ guestPage: page }) => {
     const hd = readState().headliner; test.skip(!hd?.handle || !settings.passwords.headlinerPage, 'needs the protected headliner');
-    await page.context().clearCookies({ domain: 'fandiem.co' }).catch(() => {});
     await page.goto(`${SITE}/headliners/${hd.handle}`);
     await page.locator('input[type=password]').first().fill('definitely-wrong');
     await page.keyboard.press('Enter');

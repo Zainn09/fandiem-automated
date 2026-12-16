@@ -4,6 +4,7 @@
   "siteUrl": "https://fandiem.co",
   "namePrefix": "QA-",
   "headless": false,
+  "browserChannel": "chrome",
   "slowMoMs": 150,
   "siteRefreshWaitSeconds": 300,
   "fanAccount": {
