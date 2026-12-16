@@ -1,0 +1,72 @@
+{
+  "_readme": "Copy this file to settings.json and fill it in. settings.json stays on this PC and is never uploaded.",
+  "adminUrl": "https://partners.fandiem.co/admin",
+  "siteUrl": "https://fandiem.co",
+  "namePrefix": "QA-",
+  "headless": false,
+  "slowMoMs": 150,
+  "siteRefreshWaitSeconds": 300,
+  "fanAccount": {
+    "_note": "The fandiem.co account you sign in with during `npm run login`. Used to find the user in admin.",
+    "displayName": "Test Abdul Rehman"
+  },
+  "freeEntry": {
+    "contestId": "qa-sweep-public-1216",
+    "firstName": "QA",
+    "lastName": "Tester",
+    "email": "tester@gmail.com",
+    "phone": "7021234567",
+    "address1": "1 Test Street",
+    "city": "Newark",
+    "zip": "14513",
+    "country": "United States",
+    "state": "New York"
+  },
+  "checkout": {
+    "contactEmail": "tester1@gmail.com",
+    "billing": {
+      "firstName": "QA",
+      "lastName": "Tester",
+      "address1": "1 Test Street",
+      "city": "Newark",
+      "zip": "14513",
+      "country": "United States",
+      "state": "New York",
+      "phone": "7021234567"
+    },
+    "testCard": {
+      "_note": "Your Shopify staging test card. Fill these in yourself.",
+      "number": "",
+      "expiry": "",
+      "cvc": "",
+      "nameOnCard": ""
+    },
+    "checkoutHost": "fandiem-selfserve.myshopify.com"
+  },
+  "socialWidget": {
+    "url": "https://test.com",
+    "actions": [
+      {
+        "platform": "Instagram",
+        "action": "Follow",
+        "entries": 5
+      },
+      {
+        "platform": "Twitter / X",
+        "action": "Follow",
+        "entries": 3
+      },
+      {
+        "platform": "Facebook",
+        "action": "Follow",
+        "entries": 2
+      }
+    ]
+  },
+  "passwords": {
+    "_note": "Test-only passwords the suite sets and then types to unlock. Use throwaway values, never a real password.",
+    "headlinerPage": "",
+    "trackingLink": ""
+  },
+  "entryCap": 20000
+}
