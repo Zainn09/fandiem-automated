@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fandiem QA · Live flow</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101217;--dotc:#262a33;--node:#1d2029;--node2:#252935;--ink:#eef1f6;--mut:#8f98a8;--rule:#323848;--green:#22c55e;--red:#ef4444;--amber:#f5b301;--cyan:#22d3ee;--pink:#ff3d7f;--violet:#a78bfa;--blue:#3b82f6;--grad:linear-gradient(90deg,#ff3d7f,#a78bfa 55%,#22d3ee)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.4 Figtree,system-ui,sans-serif}
+.top{position:fixed;inset:0 0 auto 0;height:62px;display:flex;align-items:center;gap:12px;padding:0 16px;background:rgba(16,18,23,.92);border-bottom:1px solid var(--rule);z-index:10;backdrop-filter:blur(6px)}
+.top h1{font-size:18px;margin:0;font-weight:800}.top h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pill{padding:4px 10px;border-radius:99px;font-weight:800;font-size:12px;background:#262a33;color:var(--mut)}
+.pill.run{background:#0f3a1f;color:#4ade80;animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.55}}
+.grow{flex:1}
+.stat{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+button,a.btn{font:700 13px Figtree,system-ui;border:1px solid var(--rule);border-radius:9px;padding:8px 12px;cursor:pointer;background:#1d2029;color:var(--ink);text-decoration:none}
+button:hover:not(:disabled),a.btn:hover{border-color:#4a5266}
+button:focus-visible,a.btn:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+button.go{background:var(--green);color:#04130a;border-color:transparent}
+button.edge{background:#3a2a00;color:#ffd666;border-color:#5e4500}
+button.stop{background:#3b0d0d;color:#ffb4b4;border-color:#6b1a1a}
+button:disabled{opacity:.4;cursor:default}
+.bar{position:fixed;top:62px;left:0;height:3px;width:0;background:var(--grad);z-index:11;transition:width .5s}
+#canvas{position:fixed;inset:62px 0 0 0;cursor:grab;background-color:var(--bg);background-image:radial-gradient(var(--dotc) 1.2px,transparent 1.2px);background-size:22px 22px}
+#canvas.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+svg.edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.edge{fill:none;stroke:#3a4152;stroke-width:2.5}
+.edge.ok{stroke:#1f7a43}.edge.bad{stroke:#8a2323}
+.edge.flow{stroke:var(--cyan);stroke-dasharray:8 7;animation:dash .7s linear infinite;filter:drop-shadow(0 0 4px rgba(34,211,238,.7))}
+@keyframes dash{to{stroke-dashoffset:-15}}
+.port{fill:#5b6378}
+.node{position:absolute;width:300px;background:var(--node);border:1.5px solid var(--rule);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);transition:border-color .3s,box-shadow .3s}
+.node.running{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(34,211,238,.15),0 0 30px rgba(34,211,238,.35)}
+.node.passed{border-color:#1f7a43}.node.failed{border-color:var(--red);box-shadow:0 0 0 3px rgba(239,68,68,.15)}
+.nh{display:flex;gap:10px;align-items:center;padding:12px 12px 10px;border-bottom:1px solid var(--rule)}
+.ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:17px;font-weight:800;color:#0b0d12;flex:none}
+.nt{font-weight:800;font-size:15px}.ns{color:var(--mut);font-size:12px}
+.badge{margin-left:auto;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;background:#262a33;color:var(--mut);white-space:nowrap}
+.badge.running{background:#08303a;color:var(--cyan)}.badge.passed{background:#0f3a1f;color:#4ade80}.badge.failed{background:#3b0d0d;color:#fca5a5}
+ul{list-style:none;margin:0;padding:6px 0}
+li{display:flex;gap:8px;align-items:center;padding:4px 12px;font-size:12.5px;color:#cfd6e2}
+li .s{width:16px;height:16px;flex:none;display:grid;place-items:center;border-radius:50%;font-size:10px;font-weight:900;border:1.5px solid #4a5266;color:transparent}
+li.passed .s{background:var(--green);border-color:var(--green);color:#04130a}
+li.failed .s,li.timedOut .s{background:var(--red);border-color:var(--red);color:#fff}
+li.skipped .s{border-color:#4a5266;color:var(--mut)}
+li.running .s{border-color:var(--cyan);border-top-color:transparent;animation:spin .8s linear infinite}
+li.running{color:#fff;font-weight:700;background:rgba(34,211,238,.07)}
+@keyframes spin{to{transform:rotate(360deg)}}
+li .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .tag{margin-left:auto;font-size:10px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.nf{display:flex;gap:6px;padding:8px 12px 12px}
+.nf button{padding:5px 9px;font-size:12px}
+.trigger{width:200px}
+.need{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(760px,92vw);padding:13px 18px;border-radius:14px;background:#3a2a00;border:1px solid #7a5a00;color:#ffe08a;font-weight:800;z-index:12;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.need.on{display:block;animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(245,179,1,.15)}}
+.now{position:fixed;left:16px;bottom:18px;max-width:46vw;padding:9px 13px;border-radius:12px;background:rgba(29,32,41,.95);border:1px solid var(--rule);font-size:13px;z-index:11}
+.now b{color:var(--cyan)}
+.legend{position:fixed;right:16px;bottom:18px;display:flex;gap:12px;padding:9px 13px;border-radius:12px;background:rgba(29,32,41,.95);border:1px solid var(--rule);font-size:12px;color:var(--mut);z-index:11}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1><span>Fandiem</span> QA · Live flow</h1>
+  <span class="pill" id="state">Idle</span>
+  <span class="stat" id="count"></span><span class="stat" id="clock"></span>
+  <span class="grow"></span>
+  <button class="go" data-grep="@happy" data-label="Full happy flow">▶ Happy flow</button>
+  <button class="edge" data-grep="@edge" data-label="All edge cases">Edge cases</button>
+  <button class="stop" id="stop" disabled>Stop</button>
+  <button id="fit">Fit view</button>
+  <a class="btn" href="/">Dashboard</a>
+</div>
+<div class="bar" id="bar"></div>
+<div id="canvas"><div id="world"><svg class="edges" id="edges"></svg></div></div>
+<div class="now" id="now">Waiting for a run. Drag to move, scroll to zoom.</div>
+<div class="legend"><span><i style="background:var(--cyan)"></i>Running</span><span><i style="background:var(--green)"></i>Passed</span><span><i style="background:var(--red)"></i>Failed</span><span><i style="background:#4a5266"></i>Skipped or waiting</span></div>
+<div class="need" id="need"></div>
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const strip=t=>String(t).replace(/@\w+/g,'').replace(/\s+/g,' ').trim();
+// Module cards: tag, name, what it covers, icon, colour, position on the canvas.
+const NODES={
+ start:{name:'Run started',sub:'Manual trigger',ic:'▶',c:'#94a3b8',x:40,y:470,trigger:true},
+ partners:{name:'Partners',sub:'Talent and charity',ic:'P',c:'#ff3d7f',x:300,y:420},
+ sweeps:{name:'Sweeps',sub:'Create, public, edit',ic:'S',c:'#3b82f6',x:680,y:30},
+ auctions:{name:'Auctions',sub:'Hidden, public, bids',ic:'A',c:'#f5b301',x:680,y:330},
+ headliners:{name:'Headliners',sub:'Page, listing, password',ic:'H',c:'#a78bfa',x:680,y:620},
+ tracking:{name:'Tracking links',sub:'Order Analytics',ic:'T',c:'#ff3d7f',x:680,y:860},
+ widget:{name:'Social widget',sub:'test.com follows',ic:'W',c:'#22c55e',x:680,y:1020},
+ users:{name:'Users and cap',sub:'20,000 per user',ic:'U',c:'#94a3b8',x:1080,y:0},
+ freeentry:{name:'Free entry',sub:'You tick the CAPTCHA',ic:'F',c:'#94a3b8',x:1080,y:200},
+ checkout:{name:'Checkout',sub:'You type the card',ic:'$',c:'#3b82f6',x:1080,y:380},
+ clone:{name:'Clone',sub:'Duplicate with new dates',ic:'C',c:'#22d3ee',x:1080,y:680},
+ endings:{name:'Endings',sub:'Winner in admin',ic:'E',c:'#ef4444',x:1480,y:300},
+ live:{name:'Live status',sub:'Reads admin lists',ic:'L',c:'#22d3ee',x:1480,y:700},
+ load:{name:'Load test',sub:'Worldwide visitors, public pages',ic:'⚡',c:'#f5b301',x:1880,y:470}
+};
+const EDGES=[['start','partners'],['partners','sweeps'],['partners','auctions'],['partners','headliners'],['partners','tracking'],['partners','widget'],
+ ['sweeps','users'],['sweeps','freeentry'],['sweeps','checkout'],['widget','checkout'],['sweeps','clone'],['auctions','clone'],['sweeps','endings'],['auctions','endings'],['endings','live'],['clone','live'],['live','load']];
+let TESTS=[]; let lastLoad=null; const loadRunning=()=>running&&/^> Load test/.test(logText); const st={}; const errs={}; let running=false, current=null, logText='', startedAt=null;
+const keyOf=t=>(t.tags.find(x=>NODES[x.slice(1)]&&!['@happy','@edge'].includes(x))||'').slice(1);
+const fileNode=t=>{const m={'01':'partners','02':'sweeps','03':'auctions','04':'headliners','05':'tracking','06':'social','07':'users','08':'freeentry','09':'checkout','10':'endings','11':'clone','12':'live'};const k=m[t.file.slice(0,2)];return k==='social'?'widget':k};
+
+function build(){
+ const world=$('world');
+ world.querySelectorAll('.node').forEach(n=>n.remove());
+ for(const [k,n] of Object.entries(NODES)){
+  const tests=TESTS.filter(t=>fileNode(t)===k);
+  const el=document.createElement('div');el.className='node'+(n.trigger?' trigger':'');el.id='n-'+k;el.style.left=n.x+'px';el.style.top=n.y+'px';
+  el.innerHTML=`<div class="nh"><div class="ic" style="background:${n.c}">${esc(n.ic)}</div><div><div class="nt">${esc(n.name)}</div><div class="ns">${esc(n.sub)}</div></div>${n.trigger?'':`<span class="badge" id="b-${k}">waiting</span>`}</div>`+
+   (tests.length?`<ul>${tests.map(t=>`<li id="t-${tid(t.title)}" title="${esc(strip(t.title))}"><span class="s"></span><span class="t">${esc(strip(t.title))}</span><span class="tag">${t.tags.includes('@happy')?'happy':t.tags.includes('@edge')?'edge':''}</span></li>`).join('')}</ul>
+   <div class="nf"><button data-grep="@${k==='widget'?'widget':k}.*@happy" data-label="${esc(n.name)}: happy">Happy</button><button class="edge" data-grep="@${k==='widget'?'widget':k}.*@edge" data-label="${esc(n.name)}: edge cases">Edge</button><button data-grep="@${k==='widget'?'widget':k}" data-label="${esc(n.name)}: all">All</button></div>`:'');
+  world.appendChild(el);
+ }
+ if(!TESTS.some(t=>fileNode(t)==='live'))$('n-live')?.querySelector('.nf')?.remove();
+ $('n-load').insertAdjacentHTML('beforeend',`<ul id="lt-stats"><li><span class="t">No load test yet</span></li></ul><div class="nf"><button data-lt="edge,1,10">Edge</button><button data-lt="load,20,180">Load</button><button class="edge" data-lt="stress,100,0">Stress</button><button data-lt="vitals,1,10">Speed</button></div>`);
+ drawEdges();paint();
+}
+function tid(title){let h=0;for(const ch of title)h=(h*31+ch.charCodeAt(0))|0;return 'x'+(h>>>0).toString(36)}
+function port(k,side){const el=$('n-'+k);return{x:el.offsetLeft+(side==='out'?el.offsetWidth:0),y:el.offsetTop+28}}
+function nodeState(k){
+ if(k==='load')return loadRunning()?'running':lastLoad?(lastLoad.passed?'passed':'failed'):'';
+ if(k==='start')return running?'running':Object.keys(st).length?'passed':'';
+ const tests=TESTS.filter(t=>fileNode(t)===k).map(t=>st[t.title]);
+ if(tests.includes('running'))return'running';
+ if(tests.some(s=>s==='failed'||s==='timedOut'))return'failed';
+ if(tests.length&&tests.every(s=>s==='passed'||s==='skipped')&&tests.includes('passed'))return'passed';
+ return'';
+}
+function drawEdges(){
+ const svg=$('edges');let html='';
+ for(const [a,b] of EDGES){
+  if(!$('n-'+a)||!$('n-'+b))continue;
+  const p=port(a,'out'),q=port(b,'in'),dx=Math.max(60,(q.x-p.x)/2);
+  const d=`M${p.x},${p.y} C${p.x+dx},${p.y} ${q.x-dx},${q.y} ${q.x},${q.y}`;
+  const sa=nodeState(a),sb=nodeState(b);
+  const cls=sb==='running'?'flow':sb==='failed'?'bad':(sa==='passed'&&sb==='passed')?'ok':'';
+  html+=`<path class="edge ${cls}" d="${d}"/>`;
+  if(cls==='flow')html+=`<circle r="5" fill="#22d3ee"><animateMotion dur="1.1s" repeatCount="indefinite" path="${d}"/></circle>`;
+  html+=`<circle class="port" cx="${p.x}" cy="${p.y}" r="5"/><circle class="port" cx="${q.x}" cy="${q.y}" r="5"/>`;
+ }
+ svg.innerHTML=html;
+}
+function paint(){
+ for(const t of TESTS){const li=$('t-'+tid(t.title));if(!li)continue;const s=st[t.title]||'';li.className=s;li.querySelector('.s').textContent=s==='passed'?'✓':(s==='failed'||s==='timedOut')?'✕':s==='skipped'?'–':'';li.title=strip(t.title)+(errs[t.title]?'\n\n'+errs[t.title]:'')}
+ for(const k of Object.keys(NODES)){const el=$('n-'+k);if(!el)continue;const s=nodeState(k);el.className='node'+(NODES[k].trigger?' trigger':'')+(s?' '+s:'');
+  const b=$('b-'+k);if(b){const tests=TESTS.filter(t=>fileNode(t)===k);const p=tests.filter(t=>st[t.title]==='passed').length,f=tests.filter(t=>/failed|timedOut/.test(st[t.title]||'')).length;
+   b.className='badge '+s;b.textContent=s==='running'?'running…':tests.some(t=>st[t.title])?`${p}✓ ${f?f+'✕':''}`.trim():'waiting'}}
+ const lb=$('b-load');if(lb){const s=nodeState('load');lb.className='badge '+s;lb.textContent=s==='running'?'running…':lastLoad?lastLoad.verdict.toLowerCase():'waiting'}
+ const ls=$('lt-stats');if(ls){const m=[...logText.matchAll(/^\[load\] (\d+)s of (\d+)s \| (\d+) users \| (\d+) requests \| ([\d.]+) req\/s \| p95 (\d+) ms \| errors (\d+)/gm)].pop();
+  const row=(a,b,c)=>`<li class="${c||''}"><span class="s">${c==='passed'?'✓':c==='failed'?'✕':''}</span><span class="t">${esc(a)}</span><span class="tag">${esc(b)}</span></li>`;
+  ls.innerHTML=loadRunning()&&m?row(`${m[3]} people browsing`,`${m[1]}s/${m[2]}s`,'running')+row(`${m[4]} requests, ${m[5]}/s`,'')+row(`95% under ${m[6]} ms`,'')+row(`${m[7]} errors`,'',+m[7]?'failed':'')
+   :lastLoad?row(`${lastLoad.scenario||'load'}: ${lastLoad.checks?lastLoad.checks.filter(c=>c.ok).length+' of '+lastLoad.checks.length+' checks':lastLoad.users+' people'}`,lastLoad.verdict,lastLoad.passed?'passed':'failed')+row(`${lastLoad.requests} requests, ${lastLoad.rps}/s`,'')+row(`95% under ${lastLoad.p95} ms`,'',lastLoad.p95>lastLoad.targets.p95Ms?'failed':'')+row(`${lastLoad.errorPercent}% errors`,'',lastLoad.errorPercent>lastLoad.targets.errorPercent?'failed':'')
+   :row('No load test yet','')}
+ drawEdges();
+ const total=(logText.match(/Running (\d+) tests?/)||[])[1];const done=Object.values(st).filter(s=>s&&s!=='running').length;
+ $('count').textContent=running&&total?`${Math.min(done,+total)} of ${total} done`:'';
+ $('bar').style.width=running&&total?Math.min(100,done/total*100)+'%':'0';
+ $('state').textContent=running?'Running':'Idle';$('state').className='pill'+(running?' run':'');
+ $('now').innerHTML=loadRunning()?'Now: <b>Load test on public pages</b>':running&&current?`Now: <b>${esc(strip(current))}</b>`:running?'Starting…':'Waiting for a run. Drag to move, scroll to zoom.';
+ const ask=[...logText.matchAll(/>>> ACTION NEEDED: (.*)/g)].pop();const idx=ask?logText.lastIndexOf(ask[0]):-1;
+ const on=running&&ask&&logText.indexOf('\n--- ',idx+1)<0;$('need').classList.toggle('on',!!on);$('need').textContent=on?'Your turn: '+ask[1]:'';
+ document.querySelectorAll('button[data-grep],button[data-lt]').forEach(b=>b.disabled=running);$('stop').disabled=!running;
+}
+// Reads Playwright's live output: "--- <title> (new tab)" starts a test, "✓ 3 … › <title> (12s)" ends it.
+function parseLog(){
+ for(const t of TESTS)if(st[t.title]==='running')delete st[t.title];
+ current=null;
+ for(const line of logText.split('\n')){
+  let m=line.match(/^--- (.*) \(new tab\)$/);
+  if(m){current=m[1];if(!st[current]||st[current]==='running')st[current]='running';continue}
+  m=line.match(/^\s*(✓|✘|×|-|ok|x|°)\s+\d+\s.*›\s(.+?)(?:\s\((?:\d[\d.]*(?:ms|s|m)\s?)+\))?\s*$/);
+  if(m){const title=TESTS.find(t=>m[2].trim().startsWith(t.title)||t.title===m[2].trim())?.title||m[2].trim();st[title]=/✓|ok/.test(m[1])?'passed':/-|°/.test(m[1])?'skipped':'failed';if(current===title)current=null}
+ }
+ if(current&&st[current]!=='running')current=null;
+}
+async function loadResults(){
+ try{lastLoad=(await (await fetch('/api/loadtest')).json()).last}catch{}
+ const r=await (await fetch('/api/results')).json();
+ for(const k of Object.keys(st))delete st[k];
+ for(const x of r.rows){st[x.title]=x.status==='expected'?'passed':x.status;if(x.error)errs[x.title]=x.error}
+ paint();
+}
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.grep!==undefined){const r=await post('/api/run',{grep:b.dataset.grep,label:b.dataset.label});if(!r.ok)alert(r.error||'Another run is still going.')}
+ if(b.dataset.lt){const [scenario,u,sec]=b.dataset.lt.split(',');const r=await post('/api/loadtest',{scenario,users:+u,seconds:+sec});if(!r.ok)alert(r.error||'Another run is still going.')}
+ if(b.id==='stop')await post('/api/stop');
+ if(b.id==='fit')fit();
+});
+
+// Pan and zoom like a node editor.
+let view={x:20,y:20,k:.8};
+const apply=()=>{$('world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;$('canvas').style.backgroundPosition=`${view.x}px ${view.y}px`;$('canvas').style.backgroundSize=`${22*view.k}px ${22*view.k}px`};
+function fit(){const c=$('canvas').getBoundingClientRect();let maxX=0,maxY=0;document.querySelectorAll('.node').forEach(n=>{maxX=Math.max(maxX,n.offsetLeft+n.offsetWidth);maxY=Math.max(maxY,n.offsetTop+n.offsetHeight)});
+ view.k=Math.min(1.1,Math.max(.3,Math.min((c.width-60)/maxX,(c.height-90)/maxY)));view.x=(c.width-maxX*view.k)/2;view.y=24;apply()}
+let drag=null;
+$('canvas').addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;drag={x:e.clientX-view.x,y:e.clientY-view.y};$('canvas').classList.add('drag');$('canvas').setPointerCapture(e.pointerId)});
+$('canvas').addEventListener('pointermove',e=>{if(!drag)return;view.x=e.clientX-drag.x;view.y=e.clientY-drag.y;apply()});
+$('canvas').addEventListener('pointerup',()=>{drag=null;$('canvas').classList.remove('drag')});
+$('canvas').addEventListener('wheel',e=>{e.preventDefault();const r=$('canvas').getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k2=Math.min(2,Math.max(.25,view.k*(e.deltaY<0?1.1:.9)));view.x=mx-(mx-view.x)*k2/view.k;view.y=my-(my-view.y)*k2/view.k;view.k=k2;apply()},{passive:false});
+
+setInterval(()=>{$('clock').textContent=running&&startedAt?`· ${Math.floor((Date.now()-startedAt)/60000)}m ${Math.floor((Date.now()-startedAt)/1000)%60}s`:''},1000);
+
+(async()=>{
+ TESTS=await (await fetch('/api/tests')).json();
+ build();fit();await loadResults();
+ const ev=new EventSource('/api/events');
+ ev.addEventListener('hello',e=>{const d=JSON.parse(e.data);running=!!d.running;if(running){startedAt=Date.parse(d.running.startedAt);logText=d.log||'';for(const k of Object.keys(st))delete st[k];parseLog()}paint()});
+ ev.addEventListener('log',e=>{const chunk=JSON.parse(e.data);if(!running){running=true;startedAt=Date.now();logText='';if(!/^> (Load test|Sign in)/.test(chunk))for(const k of Object.keys(st))delete st[k]}logText+=chunk;parseLog();paint()});
+ ev.addEventListener('done',async()=>{running=false;current=null;await loadResults()});
+ window.addEventListener('resize',fit);
+})();
+}
+</script>
+</body>
+</html>

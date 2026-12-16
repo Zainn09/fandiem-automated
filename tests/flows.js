@@ -1,0 +1,174 @@
+// Reusable admin and site flows: create and edit sweeps and auctions, place a bid.
+// Times are typed in Pacific time (the admin's time zone): start now, end in the future.
+const h = require('./helpers');
+const { expect, ADMIN, SITE, slugify, asset, open, settle, waitForValue, gotoStep, fixWizard, choose,
+  fillDate, setSwitch, toast, talent, charity, uuidIn, adminIdByTitle, trackRecord, daysFromNow, minutesFromNow } = h;
+
+async function fillIfEmpty(page, selector, value) {
+  const el = page.locator(selector).first();
+  if (!(await el.isVisible().catch(() => false))) return false;
+  if (await el.inputValue().catch(() => '')) return false;
+  await el.fill(value); return true;
+}
+async function typeIfEmpty(page, value) {
+  const rich = page.locator('main [contenteditable=true]:visible').first();
+  if (await rich.count() && !(await rich.innerText()).trim()) { await rich.click(); await rich.type(value); }
+}
+async function uploads(page, cover, gallery) {
+  const files = page.locator('main input[type=file]');
+  await files.first().waitFor({ state: 'attached', timeout: 30000 });
+  await files.nth(0).setInputFiles(asset(cover));
+  if (await files.count() > 1) {
+    await files.nth(1).setInputFiles(gallery.map(asset)).catch(() => files.nth(1).setInputFiles(asset(gallery[0])));
+  }
+  await settle(page, 1500);   // let the images finish uploading before moving on
+}
+async function submitAndLeave(page, buttonName, kind, title) {
+  await page.getByRole('button', { name: buttonName }).last().click();
+  try {
+    await expect(page).not.toHaveURL(/\/create/, { timeout: 90000 });
+  } catch (e) {
+    const msg = await page.locator('[data-sonner-toast], [role=status], [role=alert]').allInnerTexts().catch(() => []);
+    throw new Error(`Still on the create page after pressing ${buttonName}. Messages on screen: ${msg.join(' / ') || 'none'}`);
+  }
+  await settle(page);
+  return uuidIn(page.url()) || adminIdByTitle(page, kind, title);
+}
+
+// ---------------- sweeps ----------------
+async function createSweep(page, { title, isPublic = true, start = minutesFromNow(0), end = daysFromNow(30) }) {
+  const slug = slugify(title);
+  await open(page, `${ADMIN}/sweeps/create`);
+  const titleBox = page.locator('input[name="campaignInfo.title"]');
+  await titleBox.waitFor({ state: 'visible', timeout: 30000 });
+  // 1 Campaign Info: title, description, cover, media gallery
+  await titleBox.fill(title);
+  await typeIfEmpty(page, `${title} is a test sweep made by the QA suite.`);
+  await uploads(page, 'qa-cover.png', ['qa-media-1.png', 'qa-media-2.png']);
+  // 2 Partners: talent + charity pickers, artist quote
+  await gotoStep(page, 2, 'main [role=combobox]');
+  await choose(page, /select talents?/i, talent().name);
+  await choose(page, /select one or more charit/i, charity().name);
+  await fillIfEmpty(page, 'input[name="promoContent.artistQuoteTitle"]', 'A note from the talent');
+  await fillIfEmpty(page, '[name="promoContent.artistQuote"]', 'Thanks for supporting this QA test sweep.');
+  // 8 Sweeps Info: prize, winners, dates (Pacific), draw date
+  await gotoStep(page, 8, 'input[name="prizeDetails.prizeTitle"]');
+  await page.locator('input[name="prizeDetails.prizeTitle"]').fill(`${title} prize`);
+  await page.locator('input[name="prizeDetails.numberOfWinners"]').fill('1');
+  const startTxt = await fillDate(page.locator('input[name="rulesDates.startDate"]'), start);
+  const endTxt = await fillDate(page.locator('input[name="rulesDates.endDate"]'), end);
+  const draw = page.locator('input[name="rulesDates.drawDate"]');
+  if (await draw.isEnabled().catch(() => false)) await fillDate(draw, new Date(end.getTime() + 86400000)).catch(() => {});
+  // 9 Tracking & Visibility
+  await gotoStep(page, 9, 'input[name="tracking.urlPath"]');
+  await page.locator('input[name="tracking.urlPath"]').fill(slug);
+  await setSwitch(page, 'Show in Public Collection', isPublic);
+  // 10 Review & Submit: fill anything still marked "needs attention", then create
+  await gotoStep(page, 10);
+  await fixWizard(page);
+  await gotoStep(page, 10);
+  const id = await submitAndLeave(page, /create sweeps?/i, 'sweeps', title);
+  const rec = { title, slug, id, startsAt: start.toISOString(), endsAt: end.toISOString(), startPT: startTxt, endPT: endTxt, public: isPublic };
+  trackRecord({ kind: 'sweep', ...rec, url: `${SITE}/sweeps/${slug}`, admin: `${ADMIN}/sweeps/${id}` });
+  return rec;
+}
+
+// Opens the sweep edit page and waits until its saved values have loaded.
+async function openSweepEdit(page, id) {
+  await open(page, `${ADMIN}/sweeps/${id}/edit`);
+  await waitForValue(page.locator('input[name="campaignInfo.title"]'));
+}
+async function saveSweep(page) {
+  await gotoStep(page, 10);
+  await fixWizard(page);
+  await gotoStep(page, 10);
+  await page.getByRole('button', { name: /save changes/i }).click();
+  await toast(page, /saved|updated|success/i);
+}
+async function setSweepEnd(page, sweep, end) {
+  await openSweepEdit(page, sweep.id);
+  await gotoStep(page, 8, 'input[name="rulesDates.endDate"]');
+  const endTxt = await fillDate(page.locator('input[name="rulesDates.endDate"]'), end);
+  const draw = page.locator('input[name="rulesDates.drawDate"]');
+  if (await draw.isEnabled().catch(() => false)) await fillDate(draw, end).catch(() => {});
+  await saveSweep(page);
+  trackRecord({ kind: 'sweep', id: sweep.id, title: sweep.title, endsAt: end.toISOString(), endPT: endTxt });
+  return endTxt;
+}
+
+// ---------------- auctions ----------------
+async function createAuction(page, { title, isPublic = true, startingBid = 10, start = minutesFromNow(0), end = daysFromNow(30) }) {
+  const slug = slugify(title);
+  await open(page, `${ADMIN}/auctions/create`);
+  const titleBox = page.locator('input[name="auctionInfo.title"]');
+  await titleBox.waitFor({ state: 'visible', timeout: 30000 });
+  // 1 Auction Info
+  await titleBox.fill(title);
+  await typeIfEmpty(page, `${title} is a test auction made by the QA suite.`);
+  await uploads(page, 'qa-cover.png', ['qa-media-1.png', 'qa-media-2.png']);
+  // 2 Partners
+  await gotoStep(page, 2, 'main [role=combobox]');
+  await choose(page, /select talents?/i, talent().name);
+  await choose(page, /select one or more charit/i, charity().name);
+  await fillIfEmpty(page, 'input[name="lotDetails.artistQuoteTitle"]', 'A note from the talent');
+  await fillIfEmpty(page, '[name="lotDetails.artistQuote"]', 'Thanks for bidding in this QA test auction.');
+  await fillIfEmpty(page, '[name="lotDetails.donationTransparency"]', 'All proceeds go to the QA test charity.');
+  // 4 Lot and bidding: dates in Pacific, start now, end later
+  await gotoStep(page, 4, 'input[name="lotDetails.lotTitle"]');
+  await page.locator('input[name="lotDetails.lotTitle"]').fill(`${title} lot`);
+  const startTxt = await fillDate(page.locator('input[name="rulesDates.startDate"]'), start);
+  const endTxt = await fillDate(page.locator('input[name="rulesDates.endDate"]'), end);
+  await fillIfEmpty(page, 'input[name="auctionInfo.lot"]', 'Lot 1');
+  await page.locator('input[name="biddingSettings.startingBid"]').fill(String(startingBid));
+  await fillIfEmpty(page, 'input[name="lotDetails.lowEstimate"]', String(startingBid));
+  await fillIfEmpty(page, 'input[name="lotDetails.highEstimate"]', String(startingBid * 10));
+  await fillIfEmpty(page, '[name="lotDetails.condition"]', 'New, QA test item.');
+  await fillIfEmpty(page, '[name="lotDetails.returns"]', 'No returns on QA test items.');
+  await fillIfEmpty(page, '[name="lotDetails.shipping"]', 'Ships within 2 weeks.');
+  // 5 Tracking & Visibility
+  await gotoStep(page, 5, 'input[name="tracking.urlPath"]');
+  await page.locator('input[name="tracking.urlPath"]').fill(slug);
+  await setSwitch(page, 'Show in Public Collection', isPublic);
+  // 6 Review
+  await gotoStep(page, 6);
+  await fixWizard(page);
+  await gotoStep(page, 6);
+  const id = await submitAndLeave(page, /^create auction$/i, 'auctions', title);
+  const rec = { title, slug, id, startsAt: start.toISOString(), endsAt: end.toISOString(), startPT: startTxt, endPT: endTxt, public: isPublic, startingBid };
+  trackRecord({ kind: 'auction', ...rec, url: `${SITE}/auctions/${slug}`, admin: `${ADMIN}/auctions/${id}`, leadingBid: null, status: 'Live' });
+  return rec;
+}
+async function openAuctionEdit(page, id) {
+  await open(page, `${ADMIN}/auctions/${id}/edit`);
+  await waitForValue(page.locator('input[name="auctionInfo.title"]'));
+}
+async function saveAuction(page) {
+  await fixWizard(page);
+  await page.getByRole('button', { name: /save auction|save changes/i }).first().click();
+  await toast(page, /saved|updated|success/i);
+}
+async function setAuctionEnd(page, auction, end) {
+  await openAuctionEdit(page, auction.id);
+  await gotoStep(page, 4, 'input[name="rulesDates.endDate"]');
+  const endTxt = await fillDate(page.locator('input[name="rulesDates.endDate"]'), end);
+  await saveAuction(page);
+  trackRecord({ kind: 'auction', id: auction.id, title: auction.title, endsAt: end.toISOString(), endPT: endTxt });
+  return endTxt;
+}
+
+// Places the next allowed bid as the signed-in fan. Returns the amount text the toast or page showed.
+async function placeBid(page, auction) {
+  await open(page, `${SITE}/auctions/${auction.slug}`);
+  const bidBtn = page.getByRole('button', { name: /place bid|bid now|^bid \$/i }).first();
+  await bidBtn.waitFor({ state: 'visible', timeout: 60000 });
+  await bidBtn.click();
+  await page.getByRole('button', { name: /confirm|place bid/i }).last().click().catch(() => {});
+  await toast(page, /bid placed successfully/i);
+  await expect(page.getByText(/highest bidder/i).first()).toBeVisible({ timeout: 60000 });
+  const current = await page.getByText(/current bid/i).first().locator('xpath=..').innerText().catch(() => '');
+  const amount = (current.match(/\$[\d,.]+/) || [null])[0];
+  trackRecord({ kind: 'auction', id: auction.id, title: auction.title, leadingBid: amount, bids: true });
+  return amount;
+}
+
+module.exports = { createSweep, openSweepEdit, saveSweep, setSweepEnd, createAuction, openAuctionEdit, saveAuction, setAuctionEnd, placeBid };

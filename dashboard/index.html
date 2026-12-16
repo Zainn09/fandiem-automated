@@ -4,114 +4,329 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fandiem QA dashboard</title>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mut:light-dark(#5b6470,#9aa4b1);--rule:light-dark(#e3e6ea,#262c35);--panel:light-dark(#f5f6f8,#151a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--purple:#8a3ffc;--gray:#8b95a3}
+:root{--bg:#0b0d12;--card:#141821;--card2:#1b2030;--ink:#eef1f6;--mut:#97a1b2;--rule:#262c3a;--pink:#ff3d7f;--blue:#3b82f6;--cyan:#22d3ee;--amber:#f5b301;--green:#22c55e;--red:#ef4444;--violet:#a78bfa;--grad:linear-gradient(90deg,#ff3d7f,#a78bfa 55%,#22d3ee)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
-main{max-width:1240px;margin:0 auto;padding:24px 20px 60px}
-h1{font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.05;margin:0 0 6px}
-h2{font-size:20px;font-weight:800;margin:28px 0 10px}
-.sub{color:var(--mut);margin:0}
-.checks{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
-.chk{padding:8px 12px;border-radius:99px;background:var(--panel);font-size:14px;font-weight:600}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif}
+a{color:var(--cyan)}
+.bar{height:4px;background:var(--grad)}
+header{max-width:1320px;margin:0 auto;padding:22px 22px 6px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{font-size:30px;font-weight:800;margin:0;letter-spacing:-.01em}
+h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mut);margin:2px 0 0;font-size:14px}
+main{max-width:1320px;margin:0 auto;padding:8px 22px 60px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.chk{padding:6px 11px;border-radius:99px;background:var(--card);border:1px solid var(--rule);font-size:13px;font-weight:600}
 .chk.ok::before{content:"● ";color:var(--green)}.chk.no::before{content:"● ";color:var(--red)}
-button{font:600 15px Figtree,system-ui;border:0;border-radius:10px;padding:11px 16px;min-height:44px;cursor:pointer;background:var(--panel);color:var(--ink)}
-button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-button.big{background:var(--green);color:#fff;font-size:18px;padding:16px 22px}
-button.edge{background:var(--amber);color:#111}
-button.stop{background:var(--red);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-.hero{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
-.mod{background:var(--panel);border-radius:12px;padding:14px;border-left:8px solid var(--c)}
-.mod h3{margin:0 0 2px;font-size:17px}
-.mod p{margin:0 0 10px;color:var(--mut);font-size:14px}
-.mod .b{display:flex;gap:8px;flex-wrap:wrap}
-.mod .st{font-size:13px;margin-top:8px;color:var(--mut)}
-.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
-@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
-pre{background:#0b0e12;color:#d7dee8;border-radius:12px;padding:14px;height:440px;overflow:auto;font:12.5px/1.45 ui-monospace,Consolas,monospace;margin:0;white-space:pre-wrap}
-table{width:100%;border-collapse:collapse;font-size:14px}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:18px}
+h2{font-size:17px;font-weight:800;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h2 small{font-weight:600;color:var(--mut);font-size:13px}
+button,select,.btn{font:700 14px Figtree,system-ui;border:1px solid var(--rule);border-radius:10px;padding:10px 14px;min-height:42px;cursor:pointer;background:var(--card2);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+button:hover:not(:disabled),.btn:hover{border-color:#3a4256}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+button.go{background:var(--green);border-color:transparent;color:#04130a;font-size:16px;padding:14px 20px}
+button.edge{background:#3a2a00;border-color:#5e4500;color:#ffd666}
+button.stop{background:#3b0d0d;border-color:#6b1a1a;color:#ffb4b4}
+.btn.flow{background:linear-gradient(90deg,#3b0f24,#1d1b3a 60%,#08303a);border-color:#4a2a5a;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;margin:16px 0}
+@media(max-width:980px){.hero,.two{grid-template-columns:minmax(0,1fr)!important}}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.progress{margin-top:16px}
+.track{height:10px;border-radius:99px;background:var(--card2);overflow:hidden}
+.fill{height:100%;width:0;background:var(--grad);transition:width .4s}
+.ptext{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-top:6px}
+.need{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;background:#3a2a00;border:1px solid #7a5a00;color:#ffe08a;font-weight:700}
+.need.on{display:block;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(245,179,1,.15)}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--card2);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:30px;line-height:1.1;font-weight:800}
+.stat span{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.mod{background:var(--card2);border-radius:14px;padding:14px;border-top:3px solid var(--c)}
+.mod h3{margin:0;font-size:16px}
+.mod p{margin:2px 0 10px;color:var(--mut);font-size:13px}
+.mod .b{display:flex;gap:6px;flex-wrap:wrap}
+.mod .b button{padding:7px 10px;min-height:36px;font-size:13px}
+.mod .st{font-size:12px;margin-top:8px;color:var(--mut)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mut)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+pre{background:#06080b;color:#cfd8e3;border-radius:12px;padding:12px;height:420px;overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;margin:0;white-space:pre-wrap}
+pre .a{color:#ffd666;font-weight:700}pre .ok{color:#4ade80}pre .bad{color:#f87171}
+table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:7px 8px 7px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-th{color:var(--mut);font-weight:600;font-size:13px}
-.s-passed,.s-expected{color:var(--green);font-weight:800}.s-failed,.s-timedOut,.s-unexpected{color:var(--red);font-weight:800}.s-skipped{color:var(--mut)}
-.err{white-space:pre-wrap;font-size:12px;color:var(--red)}
-.links a{margin-right:16px;color:var(--blue);font-weight:600}
-.tot{display:flex;gap:22px;margin:4px 0 10px}.tot b{font-size:28px;display:block;line-height:1}
-.scroll{max-height:440px;overflow:auto}
+th{color:var(--mut);font-weight:600;font-size:12px}
+.s-passed{color:var(--green);font-weight:800}.s-failed,.s-timedOut,.s-interrupted{color:var(--red);font-weight:800}.s-skipped{color:var(--mut)}
+.err{white-space:pre-wrap;font-size:12px;color:#fca5a5;margin-top:4px}
+.scroll{max-height:420px;overflow:auto}
+.live{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.rec{background:var(--card2);border-radius:14px;padding:14px;border-left:4px solid var(--c,var(--mut))}
+.rec .k{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.rec h4{margin:2px 0 8px;font-size:15px;word-break:break-word}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:800}
+.p-live{background:#0f3a1f;color:#4ade80}.p-ended{background:#3b0d0d;color:#fca5a5}.p-up{background:#1e2a4a;color:#93c5fd}
+.rec dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:8px 0 0;font-size:13px}
+.rec dt{color:var(--mut)}.rec dd{margin:0;font-variant-numeric:tabular-nums}
+.cd{font-weight:800;font-variant-numeric:tabular-nums}
+.links a{margin-right:14px;font-weight:700;font-size:13px}
+.muted{color:var(--mut);font-size:13px}
+.ltgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.lts{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card2);border:1.5px solid var(--rule);border-radius:12px;padding:10px 12px}
+.lts b{display:block;font-size:14px}.lts span{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.lts.on{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+.lts:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.stats.six{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.stats.six .stat b{font-size:22px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{padding:6px 10px;font-size:12px}.tabs button.on{border-color:var(--cyan);color:var(--cyan)}
+.chart{width:100%;height:auto;display:block;margin-top:10px;background:var(--card2);border-radius:12px}
+.chart text{fill:var(--mut);font-size:11px}
+.lgd{display:flex;gap:14px;font-size:12px;color:var(--mut);margin:6px 2px}.lgd i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle}
+.chk{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}.chk:last-child{border:0}
+.chk .d{font-weight:800;width:46px;flex:none}.chk small{display:block;color:var(--mut)}
+.good{color:var(--green)}.nw{color:var(--amber)}.poor{color:var(--red)}
 </style>
 </head>
 <body>
+<div class="bar"></div>
+<header>
+  <div><h1><span>Fandiem</span> QA dashboard</h1><p class="sub">Runs on this PC against staging (partners.fandiem.co and fandiem.co). Times shown in Pacific (PT) like the admin. New records are named QA-… and left in place.</p></div>
+  <div class="checks" id="checks"></div>
+</header>
 <main>
-<h1>Fandiem QA dashboard</h1>
-<p class="sub">Runs on this PC against staging: partners.fandiem.co and fandiem.co. New records are named QA-… and left in place.</p>
-<div class="checks" id="checks"></div>
 <div class="hero">
-  <button class="big" data-grep="@happy" data-label="Full happy flow">Run full happy flow</button>
-  <button class="edge" data-grep="@edge" data-label="All edge cases">Run all edge cases</button>
-  <button data-grep="" data-label="Everything">Run everything</button>
-  <button id="login">Sign in once</button>
-  <button id="savelogin" hidden>Save sign-in now</button>
-  <button id="reset" title="Next run creates fresh QA records">Start fresh records</button>
-  <button class="stop" id="stop" disabled>Stop</button>
+  <section class="panel">
+    <h2>Run</h2>
+    <div class="actions">
+      <button class="go" data-grep="@happy" data-label="Full happy flow">▶ Run full happy flow</button>
+      <button class="edge" data-grep="@edge" data-label="All edge cases">Run all edge cases</button>
+      <button data-grep="" data-label="Everything">Run everything</button>
+      <button class="stop" id="stop" disabled>Stop</button>
+    </div>
+    <div class="actions" style="margin-top:10px">
+      <a class="btn flow" href="/live-flow" target="_blank">◉ Open live flow diagram</a>
+      <button id="login">Sign in once</button>
+      <button id="savelogin" hidden>Save sign-in now</button>
+      <button id="reset" title="Next run creates fresh QA records">Start fresh records</button>
+    </div>
+    <div class="progress"><div class="track"><div class="fill" id="fill"></div></div><div class="ptext"><span id="ptext">Idle</span><span id="pcount"></span></div></div>
+    <div class="need" id="need"></div>
+  </section>
+  <section class="panel">
+    <h2>Last run <small id="lastlabel"></small></h2>
+    <div class="stats" id="tot"></div>
+    <p class="links" style="margin:12px 0 0"><a href="/report/" target="_blank">Full report with screenshots</a><a href="/live-flow" target="_blank">Live flow diagram</a><a href="/flow-map" target="_blank">Site flow map</a></p>
+  </section>
 </div>
 
-<h2>Modules</h2>
+<section class="panel">
+  <h2>Live auctions and sweeps <small id="livecheck"></small></h2>
+  <div class="actions" style="margin-bottom:12px">
+    <button data-grep="@live" data-label="Check live data">Check live data now</button>
+    <label class="muted">Auto-check while idle
+      <select id="auto"><option value="0">Off</option><option value="5">Every 5 min</option><option value="15">Every 15 min</option><option value="30">Every 30 min</option></select></label>
+    <span class="muted">A check opens the test Chrome window for about a minute and only reads the admin lists.</span>
+  </div>
+  <div class="live" id="live"><p class="muted">No QA auctions or sweeps yet. Run the happy flow.</p></div>
+  <div id="adminlive" style="margin-top:14px"></div>
+</section>
+
+<h2 style="margin:22px 0 12px">Modules</h2>
 <div class="grid" id="mods"></div>
 
 <div class="two">
-  <section><h2>Live output</h2><pre id="log">Nothing running yet.</pre></section>
-  <section><h2>Last run</h2><div class="tot" id="tot"></div><div class="scroll"><table><thead><tr><th>Test</th><th>Result</th><th>Time</th></tr></thead><tbody id="rows"></tbody></table></div>
-  <p class="links"><a href="/report/" target="_blank">Full report with screenshots</a><a href="/flow-map" target="_blank">Flow map</a></p></section>
+  <section class="panel"><h2>Live output</h2><pre id="log">Nothing running yet.</pre></section>
+  <section class="panel"><h2>Test results</h2><div class="scroll"><table><thead><tr><th>Test</th><th>Result</th><th>Time</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </div>
-<h2>Run history</h2>
-<table><thead><tr><th>Run</th><th>Started</th><th>Passed</th><th>Failed</th><th>Skipped</th></tr></thead><tbody id="hist"></tbody></table>
+<section class="panel" style="margin-top:16px"><h2>Run history</h2>
+<table><thead><tr><th>Run</th><th>Started</th><th>Passed</th><th>Failed</th><th>Skipped</th></tr></thead><tbody id="hist"></tbody></table></section>
+<section class="panel" style="margin-top:16px" id="loadpanel">
+  <h2>Load test <small>public pages only, nothing is created</small></h2>
+  <p class="muted" style="margin:0 0 12px">Simulates people from around the world browsing fandiem.co: 18 languages, phones and desktops, some on an empty cache, some loading every image. It only reads public pages and stops early if Shopify or Cloudflare start refusing requests. Start small: heavy runs from one address can get it blocked for a while.</p>
+  <div class="ltgrid" id="ltscen"></div>
+  <div class="actions" style="margin:12px 0">
+    <label class="muted" id="lt-u">People at once <input id="ltusers" type="number" min="1" max="100" value="10" style="width:70px"></label>
+    <label class="muted" id="lt-s">Seconds <input id="ltsecs" type="number" min="10" max="14400" value="120" style="width:84px"></label>
+    <label class="muted" id="lt-c">Skip cache % <input id="ltcold" type="number" min="0" max="100" value="20" style="width:64px"></label>
+    <label class="muted" id="lt-f">Full page % <input id="ltfull" type="number" min="0" max="100" value="15" style="width:64px"></label>
+    <label class="muted" id="lt-p" hidden>Profile <select id="ltprof"><option>smoke</option><option selected>load</option><option>stress</option><option>spike</option><option>soak</option></select></label>
+    <label class="muted" id="lt-l" hidden><input id="ltlocal" type="checkbox"> From this PC, not the cloud</label>
+    <button class="go" id="ltrun">Run load test</button>
+  </div>
+  <div class="stats six" id="ltlive"></div>
+  <div id="ltlivechart"></div>
+  <div class="tabs" id="lttabs" style="margin-top:14px"></div>
+  <div id="ltres"><p class="muted">No load test yet.</p></div>
+</section>
 </main>
 <script>
 {
 const MODS=[
- ['partners','Partners','Talent and charity create, public pages','var(--red)'],
- ['sweeps','Sweeps','Wizard, Public Collections on/off, edit','var(--blue)'],
- ['auctions','Auctions','Hidden then public, bid, max bid','var(--amber)'],
- ['headliners','Headliners','Create, listing, rename, password gate','var(--purple)'],
- ['tracking','Tracking links','Auto link, Order Analytics','var(--red)'],
+ ['partners','Partners','Talent and charity create, public pages','var(--pink)'],
+ ['sweeps','Sweeps','Wizard, Public on/off, edit, end and draw winner','var(--blue)'],
+ ['auctions','Auctions','Hidden then public, bid, max bid, end and winner','var(--amber)'],
+ ['clone','Clone','Duplicate a sweep and an auction with new dates','var(--cyan)'],
+ ['endings','Endings','End an auction and a sweep, check winners in admin','var(--red)'],
+ ['headliners','Headliners','Create, listing, rename, password gate','var(--violet)'],
+ ['tracking','Tracking links','Auto link, Order Analytics','var(--pink)'],
  ['widget','Social widget','test.com follows, analytics','var(--green)'],
- ['users','Users and cap','Assign entries, 20,000 per user','var(--gray)'],
- ['freeentry','Free entry','Form, you tick the CAPTCHA','var(--gray)'],
- ['checkout','Checkout','Staging card, thank-you widget, profile','var(--blue)']
+ ['users','Users and cap','Assign entries, 20,000 per user','var(--mut)'],
+ ['freeentry','Free entry','Form filled, you tick the CAPTCHA','var(--mut)'],
+ ['checkout','Checkout','Form filled, you type the card, widget, profile','var(--blue)']
 ];
+const TZ='America/Los_Angeles';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https:\/\//.test(u||'')?esc(u):'';
 const $=id=>document.getElementById(id);
+const pt=iso=>iso?new Date(iso).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' PT':'—';
 $('mods').innerHTML=MODS.map(m=>`<div class="mod" style="--c:${m[3]}"><h3>${esc(m[1])}</h3><p>${esc(m[2])}</p><div class="b">
 <button data-grep="@${m[0]}.*@happy" data-label="${esc(m[1])}: happy">Happy</button>
 <button class="edge" data-grep="@${m[0]}.*@edge" data-label="${esc(m[1])}: edge cases">Edge cases</button>
 <button data-grep="@${m[0]}" data-label="${esc(m[1])}: all">All</button></div><div class="st" id="st-${m[0]}"></div></div>`).join('');
-let running=false;
-let signedIn=false;
-function setRunning(r){running=!!r;document.querySelectorAll('button[data-grep]').forEach(b=>{b.disabled=running||!signedIn;b.title=signedIn?'':'Click Sign in once first'});document.querySelectorAll('#login,#reset').forEach(b=>b.disabled=running);$('stop').disabled=!running}
+
+let running=false, signedIn=false, total=0, done=0;
+function setRunning(r){running=!!r;document.querySelectorAll('button[data-grep]').forEach(b=>{b.disabled=running||!signedIn;b.title=signedIn?'':'Click Sign in once first'});document.querySelectorAll('#login,#reset,#ltrun').forEach(b=>b.disabled=running);$('stop').disabled=!running;if(!running){$('need').classList.remove('on')}}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.grep!==undefined){const r=await post('/api/run',{grep:b.dataset.grep,label:b.dataset.label});if(!r.ok)$('log').textContent=r.error||'Another run is still going.';}
  if(b.id==='login'){await post('/api/login');$('savelogin').hidden=false}
  if(b.id==='savelogin'){await post('/api/save-login');b.hidden=true}
  if(b.id==='stop')await post('/api/stop');
- if(b.id==='reset'){await post('/api/reset');status()}
+ if(b.id==='reset'){await post('/api/reset');status();live()}
 });
+
+// Log, progress and "action needed" banner
+let logText='';
+function paintLog(){const l=$('log');l.innerHTML=esc(logText).replace(/^(.*&gt;&gt;&gt; ACTION NEEDED.*)$/gm,'<span class="a">$1</span>').replace(/^(\s*(?:✓|ok)\s.*)$/gm,'<span class="ok">$1</span>').replace(/^(\s*(?:✘|×|x)\s.*)$/gm,'<span class="bad">$1</span>');l.scrollTop=l.scrollHeight}
+function progress(){
+ const m=logText.match(/Running (\d+) tests?/);total=m?+m[1]:0;
+ const nums=[...logText.matchAll(/^\s*(?:✓|✘|×|-|ok|x|°)\s+(\d+)\s/gm)].map(x=>+x[1]);done=nums.length?Math.max(...nums):0;
+ $('fill').style.width=total?Math.min(100,done/total*100)+'%':(running?'5%':'0');
+ const cur=[...logText.matchAll(/^--- (.*) \(new tab\)$/gm)].pop();
+ $('ptext').textContent=running?(cur?'Now: '+cur[1]:'Starting…'):'Idle';
+ $('pcount').textContent=total?`${done} of ${total}`:'';
+ const ask=[...logText.matchAll(/>>> ACTION NEEDED: (.*)/g)].pop();
+ const askIdx=ask?logText.lastIndexOf(ask[0]):-1, nextTest=logText.indexOf('\n--- ',askIdx+1);
+ const on=running&&ask&&nextTest<0;$('need').classList.toggle('on',!!on);$('need').textContent=on?'Your turn: '+ask[1]:'';
+ if(on&&window.Notification&&Notification.permission==='granted'&&!window._notified){new Notification('Fandiem QA needs you',{body:ask[1]});window._notified=true}
+ if(!on)window._notified=false;
+}
+if(window.Notification&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
 const ev=new EventSource('/api/events');
-ev.addEventListener('hello',e=>{const d=JSON.parse(e.data);if(d.log)$('log').textContent=d.log;setRunning(d.running);$('savelogin').hidden=!(d.running&&/^> Sign in once/.test(d.log||''))});
-ev.addEventListener('log',e=>{const l=$('log');if(!running){l.textContent='';setRunning(true)}l.textContent+=JSON.parse(e.data);l.scrollTop=l.scrollHeight});
-ev.addEventListener('done',()=>{setRunning(false);$('savelogin').hidden=true;results();status()});
+
+// Load test panel
+const LT=[
+ ['smoke','Smoke','2 people, 30 s. Quick health check.',{u:2,s:30}],
+ ['load','Load','Ramp up and hold. A normal busy day.',{u:20,s:180}],
+ ['stress','Stress','Doubles people until pages break. Finds the limit.',{u:100,s:0}],
+ ['spike','Spike','Calm, sudden crowd, calm. Errors and recovery.',{u:60,s:90}],
+ ['soak','Soak','Steady crowd for a long time. Does it slow down?',{u:20,s:1800}],
+ ['rush','Auction rush','Crowd refreshing one live auction page.',{u:40,s:180}],
+ ['edge','Edge cases','13 worldwide checks: languages, devices, bad links, bursts.',{}],
+ ['vitals','Browser speed','Real Chrome as phones on 4G and 3G, 8 languages.',{}],
+ ['worldwide','Worldwide (k6)','Visitors from 9 regions via Grafana Cloud k6.',{u:50}]
+];
+let ltSel=localStorage.getItem('ltSel')||'load', ltTab=null, ltData=null, ltPoints=[];
+$('ltscen').innerHTML=LT.map(x=>`<button class="lts" data-lts="${x[0]}"><b>${esc(x[1])}</b><span>${esc(x[2])}</span></button>`).join('');
+function ltPick(k,keepVals){ltSel=k;localStorage.setItem('ltSel',k);document.querySelectorAll('.lts').forEach(b=>b.classList.toggle('on',b.dataset.lts===k));const d=LT.find(x=>x[0]===k)[3];
+ if(!keepVals){if(d.u)$('ltusers').value=d.u;if(d.s)$('ltsecs').value=d.s}
+ const show={'lt-u':!!d.u,'lt-s':!!d.s,'lt-c':!!d.s,'lt-f':!!d.s,'lt-p':k==='worldwide','lt-l':k==='worldwide'};for(const [id,v] of Object.entries(show))$(id).hidden=!v;
+ $('ltrun').textContent=k==='worldwide'?'Run worldwide test':'Run '+LT.find(x=>x[0]===k)[1].toLowerCase()+' test'}
+document.querySelectorAll('.lts').forEach(b=>b.addEventListener('click',()=>ltPick(b.dataset.lts)));
+ltPick(ltSel,true);
+$('ltrun').addEventListener('click',async()=>{const r=await post('/api/loadtest',{scenario:ltSel,users:+$('ltusers').value,seconds:+$('ltsecs').value,cold:+$('ltcold').value,full:+$('ltfull').value,profile:$('ltprof').value,local:$('ltlocal').checked});if(!r.ok)$('log').textContent=r.error||'Another run is still going.';else ltPoints=[]});
+const stt=(v,l,c)=>`<div class="stat"${c?` style="color:${c}"`:''}><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
+function chart(pts,{target}={}){if(!pts||pts.length<2)return'';const W=820,H=230,L=46,R=46,T=14,B=26;const tx=pts[pts.length-1].t||1;
+ const maxMs=Math.max(target||0,...pts.map(p=>p.p95),100)*1.1,maxU=Math.max(...pts.map(p=>p.users),1)*1.15,maxE=Math.max(...pts.map(p=>p.errors),1);
+ const X=t=>L+(W-L-R)*t/tx,Y=v=>T+(H-T-B)*(1-v/maxMs),YU=v=>T+(H-T-B)*(1-v/maxU);
+ const line=(f,c,w)=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" points="${pts.map(p=>X(p.t).toFixed(1)+','+f(p).toFixed(1)).join(' ')}"/>`;
+ let g='';for(let i=0;i<=4;i++){const v=maxMs*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a3040"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${Math.round(v)}</text><text x="${W-R+6}" y="${YU(maxU*i/4)+4}">${Math.round(maxU*i/4)}</text>`}
+ const bw=Math.max(2,(W-L-R)/pts.length*.6);const bars=pts.filter(p=>p.errors).map(p=>`<rect x="${X(p.t)-bw/2}" y="${H-B-(H-T-B)*.35*p.errors/maxE}" width="${bw}" height="${(H-T-B)*.35*p.errors/maxE}" fill="#ef4444" opacity=".75"/>`).join('');
+ const tgt=target?`<line x1="${L}" x2="${W-R}" y1="${Y(target)}" y2="${Y(target)}" stroke="#f5b301" stroke-dasharray="5 5"/><text x="${W-R-4}" y="${Y(target)-5}" text-anchor="end">target ${target} ms</text>`:'';
+ const ticks=[0,.25,.5,.75,1].map(f=>`<text x="${X(tx*f)}" y="${H-8}" text-anchor="middle">${Math.round(tx*f)}s</text>`).join('');
+ return `<div class="lgd"><span><i style="background:#22d3ee"></i>95% of pages under (ms, left)</span><span><i style="background:#a78bfa"></i>People at once (right)</span><span><i style="background:#ef4444;height:8px"></i>Errors</span></div><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Page time and people over the run">${g}${tgt}${bars}${line(p=>YU(p.users),'#a78bfa',2)}${line(p=>Y(p.p95),'#22d3ee',2.5)}${ticks}</svg>`}
+function ltLive(){const lines=[...logText.matchAll(/^\[load\] (\d+)s of (\d+)s \| (\d+) users \| (\d+) requests \| ([\d.]+) req\/s \| p95 (\d+) ms \| errors (\d+)(?: \| (.*))?$/gm)];
+ const vit=[...logText.matchAll(/^\[vitals\] (.*)$/gm)];
+ if(!/^> Load test/.test(logText)){$('ltlive').innerHTML='';$('ltlivechart').innerHTML='';return}
+ if(vit.length){$('ltlive').innerHTML=stt(vit.length,'Pages measured');$('ltlivechart').innerHTML='<pre style="max-height:220px">'+esc(vit.map(m=>m[1]).join('\n'))+'</pre>';return}
+ const m=lines.pop();if(!m){$('ltlive').innerHTML=stt('…','Starting');return}
+ $('ltlive').innerHTML=stt(`${m[1]}s / ${m[2]}s`,'Elapsed')+stt(m[3],'People now')+stt(m[4],'Requests')+stt(m[5],'Per second')+stt(m[6]+' ms','95% under')+stt(m[7],'Errors',+m[7]?'var(--red)':'')+(m[8]?stt(m[8],'Stage'):'');
+ const pts=[...lines,m].map((x,i,a)=>({t:+x[1],users:+x[3],p95:+x[6],errors:i?Math.max(0,+x[7]-+a[i-1][7]):+x[7]}));
+ $('ltlivechart').innerHTML=chart(pts,{target:ltData?.settings?.targets?.p95Ms||3000})}
+const table=(head,rows)=>`<div class="scroll" style="margin-top:10px"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+const rc=x=>x==='good'?'good':x==='poor'?'poor':x==='needs work'?'nw':'';
+function breakdown(title,list,t){if(!list||!list.length)return'';return `<p class="muted" style="margin:14px 0 0">${esc(title)}</p>`+table(['Name','Requests','Median','95%','First byte 95%','Errors'],list.slice(0,20).map(p=>`<tr><td>${esc(p.name)}</td><td>${p.requests}</td><td>${p.p50} ms</td><td class="${p.p95>t?'poor':''}">${p.p95} ms</td><td>${p.ttfb95} ms</td><td class="${p.errors?'poor':''}">${p.errors}</td></tr>`))}
+function renderLoad(r){const t=r.targets?.p95Ms||3000;let h=`<p style="margin:0 0 10px"><b class="${r.passed?'good':'poor'}">${esc(r.verdict)}</b> <span class="muted">${esc(r.scenario)}, up to ${esc(r.users)} people, ${esc(r.ranSeconds)} s on ${esc(r.host)}, ${esc(new Date(r.finishedAt).toLocaleString())}</span></p>`;
+ if(r.finding)h+=`<p style="margin:0 0 8px">${esc(r.finding)}</p>`;if(r.stopReason)h+=`<p class="nw" style="margin:0 0 8px">${esc(r.stopReason)}</p>`;
+ if(r.checks){h+=`<p class="muted">${r.checks.filter(c=>c.ok).length} of ${r.checks.length} checks passed</p>`+r.checks.map(c=>`<div class="chk"><span class="d ${c.ok?'good':'poor'}">${c.ok?'PASS':'FAIL'}</span><div><b>${esc(c.name)}</b> <span class="muted">${esc(c.detail)}</span><small>${esc(c.why)}</small></div></div>`).join('');return h}
+ h+=`<div class="stats six">${stt(r.requests,'Requests')}${stt(r.rps,'Per second')}${stt(r.p50+' ms','Median page')}${stt(r.p95+' ms','95% under',r.p95>t?'var(--red)':'')}${stt(r.ttfb95+' ms','First byte 95%')}${stt(r.errorPercent+'%','Errors',r.errorPercent>(r.targets?.errorPercent??1)?'var(--red)':'')}${r.cache?.coldRequests?stt(r.cache.warmP95+' / '+r.cache.coldP95,'Warm / cold ms'):''}${r.holdsUpTo!=null?stt(r.holdsUpTo,'Holds up to (people)',r.breakingPoint?'var(--amber)':''):''}${r.spike?stt(r.spike.recoverySeconds==null?'no':r.spike.recoverySeconds+' s','Recovery'):''}${r.soak?stt(r.soak.drift+'x','Slowdown over time',r.soak.drift>1.5?'var(--red)':''):''}</div>`;
+ h+=chart(r.timeline,{target:t});
+ if(r.steps)h+=`<p class="muted" style="margin:14px 0 0">Stress steps</p>`+table(['People','Requests','Median','95%','Errors','Within targets'],r.steps.map(x=>`<tr><td>${x.users}</td><td>${x.requests}</td><td>${x.p50} ms</td><td>${x.p95} ms</td><td>${x.errorPercent}%</td><td class="${x.ok?'good':'poor'}">${x.ok?'yes':'no'}</td></tr>`));
+ h+=breakdown('By page',r.pages,t)+breakdown('By visitor language',r.byLocale,t)+breakdown('By device',r.byDevice,t)+breakdown('Public API',r.api,t);
+ if(r.assets?.length)h+=`<p class="muted" style="margin:14px 0 0">Images, styles and scripts: ${r.assets[0].requests} files, 95% under ${r.assets[0].p95} ms, ${r.assets[0].errors} failed</p>`;
+ return h}
+function renderVitals(v){let h=`<p style="margin:0 0 10px"><b class="${v.passed?'good':'poor'}">${esc(v.verdict)}</b> <span class="muted">${v.rows.length} page loads in real Chrome on ${esc(v.host)}, ${esc(new Date(v.finishedAt).toLocaleString())}. Google rates LCP under 2.5 s good, over 4 s poor.</span></p>`;
+ if(v.problems.length)h+=`<ul style="margin:0 0 10px;padding-left:18px">${v.problems.slice(0,12).map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`;
+ h+=table(['Page','Device','Network','Language','LCP','FCP','CLS','First byte','Size','Notes'],v.rows.map(r=>`<tr><td>${esc(r.page)}</td><td>${esc(r.device)}</td><td>${esc(r.network)}</td><td>${esc(r.locale)}</td><td class="${rc(r.rating.lcp)}">${r.lcp??'-'} ms</td><td class="${rc(r.rating.fcp)}">${r.fcp??'-'} ms</td><td class="${rc(r.rating.cls)}">${r.cls??'-'}</td><td class="${rc(r.rating.ttfb)}">${r.ttfb??'-'} ms</td><td>${r.kb??'-'} KB</td><td>${esc([r.error,r.overflow?'wider than screen':'',r.brokenImages?r.brokenImages+' broken images':'',r.jsErrors.length?r.jsErrors.length+' script errors':''].filter(Boolean).join(', '))}</td></tr>`));
+ return h}
+async function ltResults(){try{ltData=await (await fetch('/api/loadtest')).json()}catch{return}
+ const d=ltData;const tabs=Object.keys(d.byScenario||{});if(d.vitals)tabs.push('vitals');if(d.history?.length)tabs.push('history');
+ if(!tabs.length)return;if(!tabs.includes(ltTab))ltTab=(d.last&&tabs.includes(d.last.scenario))?d.last.scenario:tabs[0];
+ const name=k=>(LT.find(x=>x[0]===k)||[k,k==='history'?'History':k])[1];
+ $('lttabs').innerHTML=tabs.map(k=>`<button data-ltt="${k}" class="${k===ltTab?'on':''}">${esc(name(k))}</button>`).join('');
+ $('lttabs').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ltTab=b.dataset.ltt;ltResults()}));
+ $('ltres').innerHTML=ltTab==='vitals'?renderVitals(d.vitals):ltTab==='history'?table(['Finished','Test','People','Requests','95%','Errors','Result'],d.history.map(x=>`<tr><td>${esc(new Date(x.finishedAt).toLocaleString())}</td><td>${esc(name(x.scenario||'load'))}</td><td>${x.users}</td><td>${x.requests}</td><td>${x.p95} ms</td><td>${x.errorPercent}%</td><td class="${x.verdict==='PASSED'?'good':'poor'}">${esc(x.verdict)}</td></tr>`)):renderLoad(d.byScenario[ltTab])}
+ltResults();
+ev.addEventListener('hello',e=>{const d=JSON.parse(e.data);logText=d.log||'';paintLog();setRunning(d.running);progress();ltLive();$('savelogin').hidden=!(d.running&&/^> Sign in once/.test(d.log||''))});
+ev.addEventListener('log',e=>{if(!running){logText='';setRunning(true)}logText+=JSON.parse(e.data);paintLog();progress();ltLive()});
+ev.addEventListener('done',()=>{setRunning(false);$('savelogin').hidden=true;progress();results();status();live();ltResults();ltLive()});
+
 async function status(){const s=await (await fetch('/api/status')).json();
- const c=[[s.installed,s.installed?'Playwright installed':'Run npm run setup'],[s.signedIn,s.signedIn?'Signed in (saved '+new Date(s.signedInAt).toLocaleString()+')':'Not signed in: click Sign in once'],[s.cardReady,s.cardReady?'Test card set':'No test card in settings.json (checkout skips)'],[s.settingsFile==='settings.json','Using '+s.settingsFile]];
+ const c=[[s.installed,s.installed?'Playwright installed':'Run npm run setup'],[s.signedIn,s.signedIn?'Signed in '+new Date(s.signedInAt).toLocaleDateString():'Not signed in: click Sign in once'],[s.cardReady,s.cardReady?'Test card in settings':'No card saved: checkout waits for you to type it'],[s.settingsFile==='settings.json','Using '+s.settingsFile]];
  $('checks').innerHTML=c.map(x=>`<span class="chk ${x[0]?'ok':'no'}">${esc(x[1])}</span>`).join('');
  signedIn=!!s.signedIn;setRunning(s.running);
+ const h0=(s.history||[])[0];$('lastlabel').textContent=h0?`${h0.label}, ${new Date(h0.startedAt).toLocaleString()}`:'';
  $('hist').innerHTML=(s.history||[]).map(h=>`<tr><td>${esc(h.label)}</td><td>${esc(new Date(h.startedAt).toLocaleString())}</td><td class="s-passed">${h.summary?.passed??''}</td><td class="s-failed">${h.summary?.failed??''}</td><td>${h.summary?.skipped??''}</td></tr>`).join('')||'<tr><td colspan="5">No runs yet.</td></tr>';}
 async function results(){const r=await (await fetch('/api/results')).json();
- $('tot').innerHTML=`<span><b style="color:var(--green)">${r.summary.passed}</b>passed</span><span><b style="color:var(--red)">${r.summary.failed}</b>failed</span><span><b>${r.summary.skipped}</b>skipped</span>`;
- $('rows').innerHTML=r.rows.map(x=>`<tr><td>${esc(x.group)} · ${esc(x.title)}${x.error?`<div class="err">${esc(x.error)}</div>`:''}</td><td class="s-${esc(x.status)}">${esc(x.status)}</td><td>${(x.ms/1000).toFixed(1)}s</td></tr>`).join('')||'<tr><td colspan="3">No results yet.</td></tr>';
- for(const m of MODS){const mine=r.rows.filter(x=>x.group.includes('@'+m[0]));const f=mine.filter(x=>/failed|timedOut|unexpected/.test(x.status)).length,p=mine.filter(x=>/passed|expected/.test(x.status)).length;$('st-'+m[0]).textContent=mine.length?`Last run: ${p} passed, ${f} failed`:''}}
-status();results();
+ $('tot').innerHTML=`<div class="stat"><b style="color:var(--green)">${r.summary.passed}</b><span>passed</span></div><div class="stat"><b style="color:var(--red)">${r.summary.failed}</b><span>failed</span></div><div class="stat"><b>${r.summary.skipped}</b><span>skipped</span></div>`;
+ $('rows').innerHTML=r.rows.map(x=>`<tr><td><b>${esc(x.group.replace(/@\w+/g,'').trim())}</b> · ${esc(x.title.replace(/@\w+/g,'').trim())}${x.error?`<div class="err">${esc(x.error)}</div>`:''}</td><td class="s-${esc(x.status)}">${esc(x.status)}</td><td>${(x.ms/1000).toFixed(1)}s</td></tr>`).join('')||'<tr><td colspan="3">No results yet.</td></tr>';
+ for(const m of MODS){const mine=r.rows.filter(x=>(x.tags||[]).includes('@'+m[0]));const f=mine.filter(x=>/failed|timedOut|interrupted/.test(x.status)).length,p=mine.filter(x=>x.status==='passed').length,sk=mine.filter(x=>x.status==='skipped').length;
+  $('st-'+m[0]).innerHTML=mine.length?`<span class="dot" style="background:${f?'var(--red)':p?'var(--green)':'var(--mut)'}"></span>Last run: ${p} passed, ${f} failed${sk?`, ${sk} skipped`:''}`:''}}
+
+// Live panel: QA auctions and sweeps this suite made, with a countdown that ticks every second.
+let liveData={records:[],live:null};
+async function live(){try{liveData=await (await fetch('/api/live')).json()}catch{}paintLive()}
+function stateOf(r){const n=Date.now(),s=r.startsAt?Date.parse(r.startsAt):0,e=r.endsAt?Date.parse(r.endsAt):0;
+ if(r.status==='Ended'||(e&&n>=e))return['Ended','p-ended'];if(s&&n<s)return['Upcoming','p-up'];return['Live','p-live']}
+function left(ms){if(ms<=0)return'0s';const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4),s=Math.floor(ms%6e4/1e3);return d?`${d}d ${h}h ${m}m`:h?`${h}h ${m}m ${s}s`:`${m}m ${s}s`}
+function paintLive(){
+ const recs=(liveData.records||[]).filter(r=>r.kind==='auction'||r.kind==='sweep');
+ $('live').innerHTML=recs.length?recs.map(r=>{const[st,cls]=stateOf(r);const e=Date.parse(r.endsAt||'');
+  return `<div class="rec" style="--c:${r.kind==='auction'?'var(--amber)':'var(--blue)'}"><div class="k">${esc(r.kind)}${r.clonedFrom?' · clone':''}${r.public===false?' · hidden':''}</div>
+  <h4>${esc(r.title)}</h4><span class="pill ${cls}">${st}</span> ${st==='Live'&&e?`<span class="cd" data-end="${e}">ends in ${left(e-Date.now())}</span>`:''}
+  <dl><dt>Starts</dt><dd>${esc(pt(r.startsAt))}</dd><dt>Ends</dt><dd>${esc(pt(r.endsAt))}</dd>
+  ${r.kind==='auction'?`<dt>Leading bid</dt><dd>${esc(r.leadingBid||'No bids')}</dd>`:''}
+  ${r.winner?`<dt>Winner</dt><dd>${esc(r.winner)}</dd>`:''}
+  ${r.adminRow?`<dt>Admin</dt><dd>${esc(r.adminRow)}</dd>`:''}</dl>
+  <p class="links" style="margin:8px 0 0">${safeUrl(r.admin)?`<a href="${safeUrl(r.admin)}" target="_blank">Open in admin</a>`:''}${safeUrl(r.url)?`<a href="${safeUrl(r.url)}" target="_blank">Open on site</a>`:''}</p></div>`}).join(''):'<p class="muted">No QA auctions or sweeps yet. Run the happy flow.</p>';
+ const L=liveData.live;
+ $('livecheck').textContent=L?`admin checked ${new Date(L.checkedAt).toLocaleTimeString()}`:'';
+ const tbl=(name,rows)=>{if(!rows?.length)return'';const cols=Object.keys(rows[0]).filter(k=>k!=='title'&&!/action|tracking|free entry/i.test(k)&&k);
+  return `<h3 style="font-size:14px;margin:12px 0 6px">${name} in admin</h3><div class="scroll" style="max-height:260px"><table><thead><tr><th>Title</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.title)}</td>${cols.map(c=>`<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`};
+ $('adminlive').innerHTML=L?tbl('QA auctions',L.auctions)+tbl('QA sweeps',L.sweeps):'';
+}
+setInterval(()=>{document.querySelectorAll('.cd').forEach(el=>{const ms=+el.dataset.end-Date.now();el.textContent=ms>0?'ends in '+left(ms):'ended';if(ms<=0)paintLive()})},1000);
+setInterval(live,5000);
+
+// Optional auto-check of live admin data while nothing else runs.
+const auto=$('auto');auto.value=localStorage.getItem('autoLive')||'0';
+auto.onchange=()=>localStorage.setItem('autoLive',auto.value);
+let lastAuto=Date.now();
+setInterval(async()=>{const mins=+auto.value;if(!mins||running||!signedIn)return;if(Date.now()-lastAuto<mins*60000)return;lastAuto=Date.now();await post('/api/run',{grep:'@live',label:'Check live data (auto)'})},30000);
+
+status();results();live();
 }
 </script>
 </body>

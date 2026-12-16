@@ -7,6 +7,13 @@
   "browserChannel": "chrome",
   "slowMoMs": 150,
   "siteRefreshWaitSeconds": 300,
+  "timeZone": "America/Los_Angeles",
+  "keepTabsOpen": true,
+  "personWaitMinutes": 5,
+  "endingInMinutes": 2,
+  "endingWaitMinutes": 10,
+  "liveCheckMinutes": 0,
+  "_timesNote": "Admin times are Pacific. Tests start records now (Pacific) and end them later. endingInMinutes: how far ahead the ending tests set the new end time. endingWaitMinutes: how long they wait for the site to close it. liveCheckMinutes: 0 = off; otherwise the dashboard re-reads live auction data this often while idle.",
   "fanAccount": {
     "_note": "The fandiem.co account you sign in with during `npm run login`. Used to find the user in admin.",
     "displayName": "Test Abdul Rehman"
@@ -69,5 +76,34 @@
     "headlinerPage": "",
     "trackingLink": ""
   },
-  "entryCap": 20000
+  "entryCap": 20000,
+  "loadTest": {
+    "_note": "Load tests read public fandiem.co pages only (GET and HEAD): no sign-in, bids, orders or forms. users = people browsing at once. Shopify and Cloudflare can block heavy traffic from one address, so start small.",
+    "users": 10,
+    "maxUsers": 100,
+    "durationSeconds": 120,
+    "thinkTimeMs": 1500,
+    "coldCachePercent": 20,
+    "fullPagePercent": 15,
+    "stressStepSeconds": 45,
+    "soakMinutes": 30,
+    "rushRefreshMs": 3000,
+    "rushPath": "",
+    "stopOnRateLimit": true,
+    "targets": {
+      "p95Ms": 3000,
+      "errorPercent": 1,
+      "expectedPeople": 50,
+      "pageWeightMb": 5
+    },
+    "extraPaths": [],
+    "apiPaths": [
+      "/api/public/geo-names/get-countries"
+    ],
+    "vitals": {
+      "_note": "Real-browser speed check. parallel = pages loaded at once.",
+      "parallel": 2,
+      "extraPaths": []
+    }
+  }
 }

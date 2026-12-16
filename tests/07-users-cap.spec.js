@@ -1,22 +1,14 @@
 // Users and the entry cap: 20,000 valid entries per user per sweep (confirmed as intended).
-const { test, expect, ADMIN, settings, readState, saveState } = require('./helpers');
+const h = require('./helpers');
+const { test, expect, ADMIN, settings, readState, saveState, open } = h;
 const sweepTitle = () => readState().sweep?.title || 'QA-Sweep-Public-1216 Updated';
 
-async function openAssign(page) {
-  await page.goto(`${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
-  await page.getByRole('button', { name: /^sweeps$/i }).first().click();
-  const dlg = page.getByRole('dialog');
-  await dlg.getByText(/select a sweeps/i).click();
-  await page.keyboard.type(sweepTitle().slice(0, 18));
-  await page.waitForTimeout(1500);
-  await page.getByText(sweepTitle()).last().click();
-  return dlg;
-}
+const openAssign = page => h.openAssign(page, sweepTitle());
 const current = async dlg => Number(((await dlg.getByText(/current entries/i).innerText()).match(/([\d,]+)\s*\//) || [, '0'])[1].replace(/,/g, ''));
 
 test.describe.serial('Users and entry cap @users', () => {
   test('find the fan in admin users @happy', async ({ page }) => {
-    await page.goto(`${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
+    await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
     await expect(page.getByText(settings.fanAccount.displayName).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^bonus$/i }).first()).toBeVisible();
   });

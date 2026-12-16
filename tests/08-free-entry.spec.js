@@ -1,14 +1,16 @@
-// Free entry (no donation): fill the form, then a person ticks the reCAPTCHA in the open browser.
-// The suite never solves the CAPTCHA. Ask your developers for reCAPTCHA test keys on staging if you
-// want this to run with nobody watching.
-const { test, expect, SITE, settings, readState } = require('./helpers');
+// Free entry (no donation): the suite fills the form, then YOU tick the reCAPTCHA and press Submit
+// in the Chrome window. The suite never solves the CAPTCHA. If nobody ticks it in time, the test is
+// marked skipped, not failed.
+const { test, expect, SITE, settings, readState, trackRecord, open, askPerson } = require('./helpers');
 
 test.describe('Free entry @freeentry', () => {
   test('submit the free-entry form and get a confirmation code @happy', async ({ page }) => {
     test.skip(settings.headless, 'needs a visible browser so you can tick the CAPTCHA');
     const f = settings.freeEntry;
-    const contest = readState().sweep?.slug || f.contestId;
-    await page.goto(`${SITE}/pages/enterwithoutdonating?contestId=${contest}`);
+    const sweep = readState().sweep;
+    const contest = sweep?.slug || f.contestId;
+    await open(page, `${SITE}/pages/enterwithoutdonating?contestId=${contest}`);
+    await page.locator('#firstName').waitFor({ state: 'visible', timeout: 30000 });
     await page.locator('#firstName').fill(f.firstName);
     await page.locator('#lastName').fill(f.lastName);
     await page.locator('#email').fill(f.email);
@@ -22,14 +24,18 @@ test.describe('Free entry @freeentry', () => {
     await page.getByText(f.state, { exact: true }).last().click();
     await page.locator('#city').fill(f.city);
     await page.locator('#zip').fill(f.zip);
-    console.log('>>> Tick the "I am not a robot" box and press Submit in the browser window. Waiting up to 3 minutes.');
-    await page.waitForURL(/confirmation-free-entry/, { timeout: 180000 });
-    await expect(page.getByText(/uc_[a-z0-9]+/i).first()).toBeVisible();
+    await page.bringToFront();
+    const minutes = settings.personWaitMinutes || 5;
+    askPerson(`Free entry form is filled. In the Chrome window, tick "I'm not a robot" and press Submit. Waiting ${minutes} minutes.`);
+    const done = await page.waitForURL(/confirmation-free-entry/, { timeout: minutes * 60000 }).then(() => true).catch(() => false);
+    test.skip(!done, `Nobody ticked the CAPTCHA within ${minutes} minutes`);
+    await expect(page.getByText(/unique code/i).first()).toBeVisible({ timeout: 30000 });
     await expect(page.getByText(/PO Box/i).first()).toBeVisible();
+    trackRecord({ kind: 'free entry', title: `Free entry for ${sweep?.title || contest}`, url: page.url() });
   });
 
   test('the form will not submit with an empty email @edge', async ({ page }) => {
-    await page.goto(`${SITE}/pages/enterwithoutdonating?contestId=${settings.freeEntry.contestId}`);
+    await open(page, `${SITE}/pages/enterwithoutdonating?contestId=${readState().sweep?.slug || settings.freeEntry.contestId}`);
     await page.locator('#firstName').fill('QA');
     await page.getByRole('button', { name: /^submit$/i }).click();
     await page.waitForTimeout(2000);

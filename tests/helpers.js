@@ -1,4 +1,5 @@
-// Shared helpers: fandiem.com -> fandiem.co rewrite, record names, run state, waiting for the site cache.
+// Shared helpers: browser profile, fandiem.com -> fandiem.co rewrite, record names, run state,
+// Pacific times, waiting for pages to finish loading, wizard steps and pickers.
 const fs = require('fs');
 const path = require('path');
 const { test: base, expect, chromium } = require('@playwright/test');
@@ -6,6 +7,7 @@ const { settings, RUN_FILE, ASSETS, STATE_FILE, PROFILE_DIR } = require('./setti
 
 const ADMIN = settings.adminUrl.replace(/\/$/, '');
 const SITE = settings.siteUrl.replace(/\/$/, '');
+const TZ = settings.timeZone || 'America/Los_Angeles';   // admin shows and stores times in Pacific time
 
 // Admin links point to fandiem.com on staging. Swap the host for fandiem.co and keep the rest.
 function toStaging(url) {
@@ -13,7 +15,6 @@ function toStaging(url) {
 }
 
 // Opens your installed Chrome with the suite's own saved profile (.auth/chrome-profile).
-// You sign in there once with "Sign in once"; every run reuses that profile, like a normal Chrome window.
 async function openProfile() {
   const opts = {
     headless: settings.headless,
@@ -27,7 +28,6 @@ async function openProfile() {
     if (/user data directory is already in use|ProcessSingleton|lock/i.test(String(e))) {
       throw new Error('The suite\'s Chrome profile is already open. Close the other test window and run again.');
     }
-    // No installed Chrome: fall back to Playwright's own Chromium with the same profile folder.
     return chromium.launchPersistentContext(PROFILE_DIR, opts);
   }
 }
@@ -41,15 +41,17 @@ const test = base.extend({
     await ctx.close().catch(() => {});
   }, { scope: 'worker' }],
   context: async ({ profile }, use) => { await use(profile); },
+  // Every test gets its own new tab. Earlier tabs stay open so you can look back at them.
   page: async ({ profile }, use, testInfo) => {
     const page = await profile.newPage();
+    await page.bringToFront().catch(() => {});
+    console.log(`\n--- ${testInfo.title} (new tab)`);
     await use(page);
     if (testInfo.status !== testInfo.expectedStatus) {
       const shot = await page.screenshot({ fullPage: true }).catch(() => null);
       if (shot) await testInfo.attach('screenshot', { body: shot, contentType: 'image/png' });
     }
-    // Close the extra tabs this test opened, keep the browser window.
-    for (const p of profile.pages()) if (p !== profile.pages()[0]) await p.close().catch(() => {});
+    if (settings.keepTabsOpen === false) await page.close().catch(() => {});
   },
   // A signed-out browser for checks that must not touch your saved sign-in (e.g. a password gate).
   guestPage: async ({}, use) => {
@@ -66,7 +68,7 @@ test.beforeAll(() => {
   }
 });
 
-// A short stamp so each run makes new QA- records, e.g. QA-Sweep-1216-1835
+// ---------- names and run state ----------
 function stamp() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
@@ -74,16 +76,25 @@ function stamp() {
 }
 const qaName = kind => `${settings.namePrefix}${kind}-${stamp()}`;
 const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Records created by one module and reused by the next (e.g. the talent used by the sweep).
 function readState() {
   try { return JSON.parse(fs.readFileSync(RUN_FILE, 'utf8')); } catch { return {}; }
 }
 function saveState(patch) {
   fs.mkdirSync(path.dirname(RUN_FILE), { recursive: true });
-  const next = { ...readState(), ...patch };
+  const next = { ...readState(), ...patch, updatedAt: new Date().toISOString() };
   fs.writeFileSync(RUN_FILE, JSON.stringify(next, null, 2));
   return next;
+}
+// Keeps a list of every QA record this run touched, for the dashboard's live panel.
+function trackRecord(rec) {
+  const all = readState().records || [];
+  const i = all.findIndex(r => r.kind === rec.kind && ((r.id && r.id === rec.id) || r.title === rec.title || (rec.prevTitle && r.title === rec.prevTitle)));
+  const merged = { ...(i >= 0 ? all[i] : {}), ...rec, seenAt: new Date().toISOString() };
+  delete merged.prevTitle;
+  if (i >= 0) all[i] = merged; else all.unshift(merged);
+  saveState({ records: all.slice(0, 40) });
 }
 // Falls back to the records made during the manual QA pass on 16 Dec 2026.
 function talent() { return readState().talent || { name: 'QA-Talent-1216', username: 'qa-talent-1216', id: 'brn_u7fgghlnk0tk' }; }
@@ -91,23 +102,69 @@ function charity() { return readState().charity || { name: 'QA-Charity-1216', us
 
 const asset = f => path.join(ASSETS, f);
 
+// ---------- Pacific time ----------
+// Returns "YYYY-MM-DDTHH:mm" for `date` as a clock in Pacific time, which is what the admin
+// date-time boxes expect. 1 AM in Pakistan is 12 PM the day before in Pacific.
+function pacific(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(date);
+  const g = t => parts.find(p => p.type === t).value;
+  const hh = g('hour') === '24' ? '00' : g('hour');
+  return `${g('year')}-${g('month')}-${g('day')}T${hh}:${g('minute')}`;
+}
+const minutesFromNow = m => new Date(Date.now() + m * 60000);
+const daysFromNow = d => new Date(Date.now() + d * 86400000);
+
+// Fills a date or date-time box with a Pacific-time value and checks the box kept it.
+async function fillDate(input, date) {
+  await input.waitFor({ state: 'visible' });
+  const type = await input.getAttribute('type');
+  const v = pacific(date);
+  if (type === 'datetime-local') { await input.fill(v); await expect(input).toHaveValue(v); return v; }
+  if (type === 'date') { await input.fill(v.slice(0, 10)); return v.slice(0, 10); }
+  const [ymd, hm] = v.split('T'); const [y, m, d] = ymd.split('-');
+  await input.click();
+  await input.fill(`${m}/${d}/${y} ${hm}`);
+  await input.press('Enter').catch(() => {});
+  return v;
+}
+
+// ---------- waiting for pages ----------
+// Waits until the page has stopped loading data (network quiet), then a short settle.
+async function settle(page, ms = 600) {
+  await page.waitForLoadState('domcontentloaded').catch(() => {});
+  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(ms);
+}
+async function open(page, url) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+}
+// Edit forms load their saved values a moment after the page opens. Wait for them before typing,
+// otherwise the late data overwrites what the test typed.
+async function waitForValue(input, timeout = 30000) {
+  await input.waitFor({ state: 'visible', timeout });
+  await expect(input).not.toHaveValue('', { timeout });
+  await input.page().waitForTimeout(800);
+}
+
 // The site caches pages. Reload until check() passes or the wait runs out.
-async function eventually(page, url, check, label) {
-  const deadline = Date.now() + settings.siteRefreshWaitSeconds * 1000;
+async function eventually(page, url, check, label, seconds = settings.siteRefreshWaitSeconds) {
+  const deadline = Date.now() + seconds * 1000;
   let last;
   while (Date.now() < deadline) {
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await open(page, url);
     try { if (await check()) return; } catch (e) { last = e; }
     await page.waitForTimeout(10000);
   }
-  throw new Error(`${label}: not true after ${settings.siteRefreshWaitSeconds}s on ${url}${last ? ` (${last.message})` : ''}`);
+  throw new Error(`${label}: not true after ${seconds}s on ${url}${last ? ` (${last.message})` : ''}`);
 }
 
 // Scan every page of a listing (/sweeps, /auctions) for a title.
 async function listingHas(page, listPath, title, maxPages = 25) {
   for (let n = 1; n <= maxPages; n++) {
-    await page.goto(`${SITE}${listPath}?page=${n}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1500);
+    await open(page, `${SITE}${listPath}?page=${n}`);
     const body = await page.locator('main, body').first().innerText();
     if (body.includes(title)) return true;
     const next = page.getByRole('link', { name: new RegExp(`^${n + 1}$`) });
@@ -116,55 +173,138 @@ async function listingHas(page, listPath, title, maxPages = 25) {
   return false;
 }
 
-// Admin wizard step buttons are labelled "<Step name>, step N".
-async function gotoStep(page, n) {
+// ---------- admin wizards ----------
+// Wizard step buttons are labelled "<Step name>, step N" (plus ", needs attention" when a required box is empty).
+async function gotoStep(page, n, readyField) {
   await page.locator(`button[aria-label*="step ${n}"]`).first().click();
-  await page.waitForTimeout(800);
+  await settle(page, 500);
+  if (readyField) await page.locator(readyField).first().waitFor({ state: 'visible', timeout: 30000 });
+}
+async function stepsNeedingAttention(page) {
+  return page.locator('button[aria-label*="needs attention"]').evaluateAll(els => els.map(e => e.getAttribute('aria-label')));
+}
+// Fills any visible box the form marked as invalid or required and still empty, so a step the test
+// does not know about does not block the save. Uses obvious test values, never passwords.
+async function fillGaps(page) {
+  const boxes = page.locator('main input:visible, main textarea:visible');
+  const n = await boxes.count();
+  let filled = 0;
+  for (let i = 0; i < n; i++) {
+    const b = boxes.nth(i);
+    const info = await b.evaluate(e => ({ type: e.type, req: e.required || e.getAttribute('aria-required') === 'true', bad: e.getAttribute('aria-invalid') === 'true', val: e.value, dis: e.disabled || e.readOnly, ph: e.placeholder || '' })).catch(() => null);
+    if (!info || info.dis || info.val || !(info.req || info.bad)) continue;
+    if (/password|file|checkbox|radio|hidden|search/.test(info.type)) continue;
+    const v = info.type === 'number' ? '1' : info.type === 'url' || /https?:/.test(info.ph) ? 'https://test.com'
+      : info.type === 'email' ? 'tester@gmail.com' : info.type === 'datetime-local' ? pacific(daysFromNow(30))
+      : info.type === 'date' ? pacific(daysFromNow(31)).slice(0, 10) : 'QA test value';
+    await b.fill(v).catch(() => {}); filled++;
+  }
+  const rich = page.locator('main [contenteditable=true]:visible');
+  for (let i = 0; i < await rich.count(); i++) {
+    const r = rich.nth(i);
+    if (!(await r.innerText()).trim()) { await r.click(); await r.type('QA test text made by the suite.'); filled++; }
+  }
+  return filled;
+}
+// Before submitting: visit every step still marked "needs attention", fill its gaps, and fail with a
+// readable list if something is still missing.
+async function fixWizard(page) {
+  for (let round = 0; round < 2; round++) {
+    const bad = await stepsNeedingAttention(page);
+    if (!bad.length) return;
+    console.log(`Steps needing attention: ${bad.join('; ')}`);
+    for (const label of bad) {
+      const n = (label.match(/step (\d+)/) || [])[1];
+      if (n) { await gotoStep(page, n); await fillGaps(page); }
+    }
+  }
+  const still = await stepsNeedingAttention(page);
+  expect(still, `wizard steps still need attention: ${still.join('; ')}`).toEqual([]);
+}
+
+// Opens a picker (combobox with text like "Select talents"), searches, and picks the option whose
+// text starts with `name`. Waits for the search results to load before clicking.
+async function choose(page, openerText, name) {
+  const opener = page.locator('main [role=combobox], main button[aria-haspopup]').filter({ hasText: openerText }).first();
+  await opener.waitFor({ state: 'visible', timeout: 30000 });
+  await opener.click();
+  const pop = page.locator('[data-radix-popper-content-wrapper], [role=dialog], [role=listbox]').last();
+  await pop.waitFor({ state: 'visible', timeout: 15000 });
+  const search = pop.locator('input').first();
+  if (await search.count()) { await search.fill(name); await settle(page, 800); }
+  const option = pop.getByRole('option', { name: new RegExp(`^${esc(name)}\\b`, 'i') }).first();
+  await option.waitFor({ state: 'visible', timeout: 30000 });
+  await option.click();
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(400);
+  await expect(page.locator('main').getByText(name).first(), `${name} is picked`).toBeVisible();
+}
+// Old name kept for older specs.
+async function pick(page, opener, text) {
+  await opener.click();
+  const search = page.locator('[data-radix-popper-content-wrapper] input, [role=dialog] input, input[placeholder^="Search"]').last();
+  if (await search.isVisible().catch(() => false)) { await search.fill(text); await settle(page, 800); }
+  await page.getByRole('option', { name: new RegExp(esc(text), 'i') }).first().click();
+  await page.keyboard.press('Escape').catch(() => {});
+}
+
+// Sets an aria switch on or off. `label` is text near the switch, e.g. "Show in Public Collections".
+async function setSwitch(page, label, on) {
+  const row = page.locator('main div', { hasText: label }).filter({ has: page.getByRole('switch') }).last();
+  const sw = row.getByRole('switch').first();
+  await sw.waitFor({ state: 'visible', timeout: 30000 });
+  const now = (await sw.getAttribute('aria-checked')) === 'true';
+  if (now !== on) await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', String(on));
 }
 
 async function toast(page, text) {
   await expect(page.getByText(text).first()).toBeVisible({ timeout: 30000 });
 }
 
+const uuidIn = url => (url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/) || [])[0] || null;
+// Finds a record's admin id by searching the admin list and opening the row.
+async function adminIdByTitle(page, kind, title) {
+  await open(page, `${ADMIN}/${kind}`);
+  const search = page.getByPlaceholder(/search/i).first();
+  if (await search.isVisible().catch(() => false)) { await search.fill(title); await settle(page, 1500); }
+  await page.locator('main').getByText(title, { exact: true }).first().click();
+  await page.waitForURL(u => Boolean(uuidIn(String(u))), { timeout: 30000 });
+  await settle(page);
+  return uuidIn(page.url());
+}
+// Reads one row of an admin list (/admin/auctions or /admin/sweeps) by title: { cells, text }.
+async function adminRow(page, kind, title) {
+  await open(page, `${ADMIN}/${kind}`);
+  const search = page.getByPlaceholder(/search/i).first();
+  if (await search.isVisible().catch(() => false)) { await search.fill(title); await settle(page, 1500); }
+  const row = page.locator('main tr', { hasText: title }).first();
+  await row.waitFor({ state: 'visible', timeout: 30000 });
+  const cells = (await row.locator('td').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
+  return { cells, text: cells.join(' | ') };
+}
+
+// Admin > Users > Sweeps dialog with the fan picked and a sweep chosen. Used by the cap and draw tests.
+async function openAssign(page, sweepTitle) {
+  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
+  await page.getByRole('button', { name: /^sweeps$/i }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByText(/select a sweeps/i).click();
+  await page.keyboard.type(sweepTitle.slice(0, 18));
+  await settle(page, 1200);
+  await page.getByText(sweepTitle).last().click();
+  await settle(page, 800);
+  return dlg;
+}
+
+// Shout in the dashboard log when a person has to do something in the browser.
+function askPerson(msg) { console.log(`\n>>> ACTION NEEDED: ${msg}\n`); }
+
 module.exports = {
-  test, expect, settings, ADMIN, SITE, toStaging, qaName, slugify, stamp,
-  readState, saveState, talent, charity, asset, eventually, listingHas, gotoStep, toast
+  test, expect, settings, ADMIN, SITE, TZ, toStaging, qaName, slugify, stamp, esc,
+  readState, saveState, trackRecord, talent, charity, asset,
+  pacific, minutesFromNow, daysFromNow, fillDate,
+  settle, open, waitForValue, eventually, listingHas,
+  gotoStep, stepsNeedingAttention, fillGaps, fixWizard, choose, pick, setSwitch, toast,
+  uuidIn, adminIdByTitle, adminRow, openAssign, askPerson
 };
-
-// Opens a picker (button or combobox) and chooses the option that has `text`.
-async function pick(page, opener, text) {
-  await opener.click();
-  const search = page.locator('[role=dialog] input, [cmdk-input], [role=listbox] input, input[placeholder^="Search"]').last();
-  if (await search.isVisible().catch(() => false)) await search.fill(text);
-  await page.waitForTimeout(1500);
-  await page.getByRole('option', { name: new RegExp(text) }).first().click()
-    .catch(() => page.getByText(text, { exact: false }).last().click());
-  await page.keyboard.press('Escape').catch(() => {});
-}
-
-// Fills a date or date-time input whatever its type.
-async function fillDate(input, date) {
-  const type = await input.getAttribute('type');
-  const p = n => String(n).padStart(2, '0');
-  const ymd = `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
-  if (type === 'datetime-local') return input.fill(`${ymd}T12:00`);
-  if (type === 'date') return input.fill(ymd);
-  await input.click();
-  await input.fill(`${p(date.getMonth() + 1)}/${p(date.getDate())}/${date.getFullYear()}`);
-  await input.press('Enter').catch(() => {});
-}
-const daysFromNow = d => new Date(Date.now() + d * 86400000);
-
-// Sets an aria switch on or off. `label` is text near the switch, e.g. "Show in Public Collections".
-async function setSwitch(page, label, on) {
-  const row = page.locator('main div', { hasText: label }).filter({ has: page.getByRole('switch') }).last();
-  const sw = row.getByRole('switch').first();
-  const now = (await sw.getAttribute('aria-checked')) === 'true';
-  if (now !== on) await sw.click();
-  await expect(sw).toHaveAttribute('aria-checked', String(on));
-}
-
-module.exports.pick = pick;
-module.exports.fillDate = fillDate;
-module.exports.daysFromNow = daysFromNow;
-module.exports.setSwitch = setSwitch;
