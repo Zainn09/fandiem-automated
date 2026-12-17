@@ -37,6 +37,13 @@ const test = base.extend({
     const ctx = await openProfile();
     await ctx.route(/^https?:\/\/(www\.)?fandiem\.com\//i, route =>
       route.fulfill({ status: 302, headers: { location: toStaging(route.request().url()) } }));
+    // After Chrome starts, fandiem.co pages such as an auction show "Log In" / "Log in to bid" until
+    // /profile has been opened once in that browser session (the profile page restores the sign-in).
+    // Open it once here so every test starts as the signed-in fan.
+    const warm = await ctx.newPage();
+    await warm.goto(`${SITE}/profile`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    await warm.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await warm.close().catch(() => {});
     await use(ctx);
     await ctx.close().catch(() => {});
   }, { scope: 'worker' }],
@@ -137,9 +144,29 @@ async function settle(page, ms = 600) {
   await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(ms);
 }
+// Admin pages sometimes start a second navigation to the same URL while the first is still loading
+// (a client-side redirect). Playwright then reports net::ERR_ABORTED although the page opens fine, so
+// wait for that second load, and only go again if the page did not end up where it should.
 async function open(page, url) {
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      break;
+    } catch (e) {
+      if (!/ERR_ABORTED|interrupted by another navigation|frame was detached/i.test(String(e)) || attempt >= 3) throw e;
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      await page.waitForTimeout(1000);
+      const want = new URL(url), now = new URL(page.url());
+      if (now.host === want.host && now.pathname === want.pathname) break;
+    }
+  }
   await settle(page);
+  // A fandiem.co page that needs the fan (profile, subscriptions) sends you to the Shopify login when the
+  // saved sign-in has expired. Say so now, instead of waiting minutes for text that will never show.
+  if (url.startsWith(SITE) && /shopify\.com\/authentication|\/account\/login/i.test(page.url())) {
+    throw new Error('fandiem.co is signed out in the suite\'s Chrome profile (it opened the Shopify login). ' +
+      'Click "Sign in once" on the dashboard, sign in to fandiem.co again, then rerun.');
+  }
 }
 // Edit forms load their saved values a moment after the page opens. Wait for them before typing,
 // otherwise the late data overwrites what the test typed.
@@ -302,10 +329,27 @@ async function adminIdByTitle(page, kind, title) {
   await open(page, `${ADMIN}/${kind}`);
   const search = page.getByPlaceholder(/search/i).first();
   if (await search.isVisible().catch(() => false)) { await search.fill(title); await settle(page, 1500); }
-  await page.locator('main').getByText(title, { exact: true }).first().click();
-  await page.waitForURL(u => Boolean(uuidIn(String(u))), { timeout: 30000 });
-  await settle(page);
+  const name = page.locator('main').getByText(title, { exact: true }).first();
+  await name.waitFor({ state: 'visible', timeout: 30000 });
+  // Each list row has a see-through "Open" link stretched over the title cell (it takes the click), so
+  // read the record link from the row instead of clicking the text.
+  const row = page.locator('main tr, main li, main [role=row]').filter({ has: name }).last();
+  const href = await row.locator(`a[href*="/admin/${kind}/"]`).first().getAttribute('href', { timeout: 5000 }).catch(() => null);
+  if (href && uuidIn(href)) {
+    await open(page, new URL(href, page.url()).toString());
+  } else {
+    await name.click({ force: true });
+    await page.waitForURL(u => Boolean(uuidIn(String(u))), { timeout: 30000 });
+    await settle(page);
+  }
   return uuidIn(page.url());
+}
+// The fan's email, read from admin Users (kept in memory only, never written to results).
+async function fanEmail(page) {
+  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.match)}`);
+  const row = page.locator('main tbody tr', { hasText: settings.fanAccount.match }).first();
+  await row.waitFor({ state: 'visible', timeout: 30000 });
+  return (await row.innerText()).match(/[^\s@]+@[^\s@]+\.[a-z]{2,}/i)?.[0] || '';
 }
 // Reads one row of an admin list (/admin/auctions or /admin/sweeps) by title: { cells, text }.
 async function adminRow(page, kind, title) {
@@ -320,7 +364,7 @@ async function adminRow(page, kind, title) {
 
 // Admin > Users > Sweeps dialog with the fan picked and a sweep chosen. Used by the cap and draw tests.
 async function openAssign(page, sweepTitle) {
-  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
+  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.match)}`);
   await page.getByRole('button', { name: /^sweeps$/i }).first().click();
   const dlg = page.getByRole('dialog');
   await dlg.getByText(/select a sweeps/i).click();
@@ -396,5 +440,5 @@ module.exports = {
   pacific, minutesFromNow, daysFromNow, fillDate,
   settle, open, waitForValue, uploadFiles, eventually, listingHas,
   gotoStep, stepsNeedingAttention, fillGaps, fixWizard, choose, pick, setSwitch, toast,
-  uuidIn, adminIdByTitle, adminRow, openAssign, askPerson, payAtCheckout, readTable, toNum
+  uuidIn, adminIdByTitle, adminRow, fanEmail, openAssign, askPerson, payAtCheckout, readTable, toNum
 };

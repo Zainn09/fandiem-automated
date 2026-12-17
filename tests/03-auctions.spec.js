@@ -31,16 +31,22 @@ test.describe.serial('Auctions @auctions', () => {
   test('place a bid and a max bid, admin Bidders shows it @happy', async ({ page }) => {
     const a = readState().auction; test.skip(!a?.slug, 'needs the auction');
     await placeBid(page, a);
-    const maxSelect = page.locator('select').filter({ hasText: /\$/ }).first();
-    if (await maxSelect.count()) {
-      const options = await maxSelect.locator('option').allTextContents();
-      await maxSelect.selectOption({ label: options.find(o => /\$\s?20/.test(o)) || options[2] });
-    }
-    await page.getByRole('button', { name: /max bid/i }).first().click();
-    await page.getByRole('button', { name: /confirm|set max/i }).last().click().catch(() => {});
-    await toast(page, /max bid of \$/i);
+    // The bid box has a "Normal Bid | Max Bid" switch. Max Bid shows a list of amounts (select#maxBid)
+    // and a "Place Max Bid ($11.00)" button.
+    await page.getByRole('button', { name: /^max bid$/i }).first().click();
+    const maxSelect = page.locator('select#maxBid').or(page.locator('select').filter({ hasText: /\$/ })).first();
+    await maxSelect.waitFor({ state: 'visible', timeout: 30000 });
+    const options = await maxSelect.locator('option').allTextContents();
+    await maxSelect.selectOption({ label: options.find(o => /^\s*\$\s?20(\.00)?\s*$/.test(o)) || options[Math.min(2, options.length - 1)] });
+    await page.getByRole('button', { name: /^place max bid/i }).first().click();
+    await page.getByRole('button', { name: /^confirm/i }).last().click({ timeout: 5000 }).catch(() => {});
+    await toast(page, /max(imum)? bid (of \$|set|placed|updated)|max bid.*\$\d/i);
+    // Admin Bidders names the fan by their Shopify name ("Abdul Rehman"), not the admin Users display
+    // name ("Test Abdul Rehman"), so find the fan by email.
+    const email = await h.fanEmail(page);
     await open(page, `${ADMIN}/auctions/${a.id}`);
-    await expect(page.getByText(settings.fanAccount.displayName).first()).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('main tr', { hasText: email || settings.fanAccount.match }).first(),
+      'the fan is listed in admin Bidders').toBeVisible({ timeout: 30000 });
     const row = await adminRow(page, 'auctions', a.title);
     trackRecord({ kind: 'auction', id: a.id, title: a.title, adminRow: row.text });
   });
