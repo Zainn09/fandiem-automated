@@ -1,5 +1,5 @@
 // Partners: create a talent and a charity in admin, check their public pages.
-const { test, expect, ADMIN, SITE, qaName, slugify, saveState, trackRecord, asset, eventually, open } = require('./helpers');
+const { test, expect, ADMIN, SITE, qaName, slugify, saveState, trackRecord, asset, eventually, open, uploadFiles } = require('./helpers');
 
 // Talent and charity forms use different example text, so match either.
 const NAME = 'main input[placeholder="Taylor Swift"], main input[placeholder="Save the Whales"]';
@@ -10,8 +10,8 @@ async function createPartner(page, type, name) {
   await open(page, `${ADMIN}/partners/new?type=${type}`);
   await page.locator(NAME).first().waitFor({ state: 'visible', timeout: 30000 });
   const files = page.locator('main input[type=file]');
-  await files.nth(0).setInputFiles(asset('qa-cover.png'));   // cover image
-  await files.nth(1).setInputFiles(asset('qa-avatar.png'));  // profile image
+  await uploadFiles(page, files.nth(0), asset('qa-cover.png'));   // cover image
+  await uploadFiles(page, files.nth(1), asset('qa-avatar.png'));  // profile image
   await page.locator(NAME).first().fill(name);
   await page.locator(USER).first().fill(username);
   const about = page.locator('main [contenteditable=true]').first();

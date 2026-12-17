@@ -149,6 +149,29 @@ async function waitForValue(input, timeout = 30000) {
   await input.page().waitForTimeout(800);
 }
 
+// Sets files on an upload box and waits until the admin has finished uploading them (POST /api/upload).
+// The Create/Save buttons stay enabled while an upload is running, but pressing one then does nothing,
+// so a test that clicks too early just sits on the form.
+async function uploadFiles(page, input, files) {
+  const isUpload = r => r.method() === 'POST' && /\/api\/upload/i.test(r.url());
+  let started = 0, pending = 0; const failed = [];
+  const onReq = r => { if (isUpload(r)) { started++; pending++; } };
+  const onDone = r => { if (isUpload(r)) pending--; };
+  const onFail = r => { if (isUpload(r)) { pending--; failed.push(r.failure()?.errorText || 'failed'); } };
+  const onResp = r => { if (isUpload(r.request()) && r.status() >= 400) failed.push(`HTTP ${r.status()}`); };
+  page.on('request', onReq); page.on('requestfinished', onDone); page.on('requestfailed', onFail); page.on('response', onResp);
+  try {
+    await input.setInputFiles(files);
+    // Wait for the uploads to start (a few seconds at most), then for all of them to finish.
+    await expect.poll(() => started, { timeout: 10000, message: 'image upload started' }).toBeGreaterThan(0).catch(() => {});
+    await expect.poll(() => pending, { timeout: 90000, message: 'image uploads finished' }).toBeLessThanOrEqual(0);
+  } finally {
+    page.off('request', onReq); page.off('requestfinished', onDone); page.off('requestfailed', onFail); page.off('response', onResp);
+  }
+  if (failed.length) throw new Error(`Image upload failed: ${failed.join(', ')}`);
+  await page.waitForTimeout(500);   // let the form store the uploaded image URLs
+}
+
 // The site caches pages. Reload until check() passes or the wait runs out.
 async function eventually(page, url, check, label, seconds = settings.siteRefreshWaitSeconds) {
   const deadline = Date.now() + seconds * 1000;
@@ -371,7 +394,7 @@ module.exports = {
   test, expect, settings, ADMIN, SITE, TZ, toStaging, qaName, slugify, stamp, esc,
   readState, saveState, trackRecord, talent, charity, asset,
   pacific, minutesFromNow, daysFromNow, fillDate,
-  settle, open, waitForValue, eventually, listingHas,
+  settle, open, waitForValue, uploadFiles, eventually, listingHas,
   gotoStep, stepsNeedingAttention, fillGaps, fixWizard, choose, pick, setSwitch, toast,
   uuidIn, adminIdByTitle, adminRow, openAssign, askPerson, payAtCheckout, readTable, toNum
 };

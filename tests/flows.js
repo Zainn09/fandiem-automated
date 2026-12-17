@@ -17,11 +17,13 @@ async function typeIfEmpty(page, value) {
 async function uploads(page, cover, gallery) {
   const files = page.locator('main input[type=file]');
   await files.first().waitFor({ state: 'attached', timeout: 30000 });
-  await files.nth(0).setInputFiles(asset(cover));
+  // Wait for each upload to finish: pressing Create while one is running does nothing.
+  await h.uploadFiles(page, files.nth(0), asset(cover));
   if (await files.count() > 1) {
-    await files.nth(1).setInputFiles(gallery.map(asset)).catch(() => files.nth(1).setInputFiles(asset(gallery[0])));
+    const multiple = await files.nth(1).evaluate(e => e.multiple).catch(() => false);
+    await h.uploadFiles(page, files.nth(1), multiple ? gallery.map(asset) : asset(gallery[0]));
   }
-  await settle(page, 1500);   // let the images finish uploading before moving on
+  await settle(page, 500);
 }
 async function submitAndLeave(page, buttonName, kind, title) {
   await page.getByRole('button', { name: buttonName }).last().click();
