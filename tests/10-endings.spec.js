@@ -87,7 +87,7 @@ test.describe.serial('Auction and sweep endings @endings', () => {
     await expect(page.locator('main').getByText(/entrants/i).first()).toBeVisible({ timeout: 30000 });
     await page.locator('main input[type=number]').first().fill('1');          // Winners to draw
     await page.getByRole('button', { name: /^draw winners$/i }).first().click();
-    const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: /draw|confirm|yes|continue/i }).first();
+    const confirm = page.getByRole('alertdialog').or(page.locator('[role=dialog]:not([id^="cc-modal"])')).getByRole('button', { name: /draw|confirm|yes|continue/i }).first();
     if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) await confirm.click();
     await settle(page, 2000);
     await expect(page.locator('main').getByText(/Winners\s*\(?\s*[1-9]/).first()).toBeVisible({ timeout: 60000 });

@@ -42,8 +42,16 @@ async function readProfile(page) {
       const idx = lines.map((l, i) => (l.toUpperCase() === label ? i : -1)).filter(i => i > 0);
       return idx[nth] !== undefined ? num(lines[idx[nth] - 1]) : NaN;
     };
-    const cards = [...main.querySelectorAll('a')].filter(a => /\bENTRIES\b/i.test(a.innerText)).map(a => {
-      const root = a.parentElement;
+    // A card is the largest block around its link that holds no other card. (The link's parent alone can be
+    // the whole grid of cards, which made every card read the first card's numbers.)
+    const cardLinks = [...main.querySelectorAll('a')].filter(a => /\bENTRIES\b/i.test(a.innerText));
+    const cardOf = a => {
+      let root = a;
+      while (root.parentElement && root.parentElement !== main && cardLinks.filter(x => root.parentElement.contains(x)).length === 1) root = root.parentElement;
+      return root;
+    };
+    const cards = cardLinks.map(a => {
+      const root = cardOf(a);
       const l = a.innerText.split('\n').map(s => s.trim()).filter(Boolean);
       const all = root.innerText.split('\n').map(s => s.trim()).filter(Boolean);
       const ei = all.findIndex(x => /^entries$/i.test(x));
@@ -71,7 +79,8 @@ async function readProfile(page) {
 // The Add Entries box, its - and + buttons and the Add Entries button on one card.
 function cardControls(page, title) {
   const link = page.locator('main a').filter({ hasText: title }).first();
-  const root = link.locator('xpath=..');
+  // The nearest block around the link with an amount box is this card (the link's parent can be the whole grid).
+  const root = link.locator('xpath=ancestor-or-self::*[.//input[@type="number"]][1]');
   return {
     root,
     box: root.locator('input[type=number]').first(),
@@ -115,7 +124,7 @@ async function readSubscription(page) {
 
 async function openSubscriptionWindow(page, sub) {
   await page.locator('main').getByText(sub.name, { exact: true }).first().click();
-  const dlg = page.getByRole('dialog');
+  const dlg = page.locator('[role=dialog]:not([id^="cc-modal"])');
   await dlg.waitFor({ state: 'visible', timeout: 15000 });
   return dlg;
 }
@@ -142,7 +151,7 @@ async function adminBonusPool(page) {
   await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.match)}`);
   const row = page.locator('main tbody tr', { hasText: settings.fanAccount.match }).first();
   await row.getByRole('button', { name: /^bonus$/i }).click();
-  const dlg = page.getByRole('dialog');
+  const dlg = page.locator('[role=dialog]:not([id^="cc-modal"])');
   await expect(dlg.getByText(/current bonus pool/i)).toBeVisible();
   const n = toNum((await dlg.getByText(/current bonus pool/i).innerText()).match(/([\d,]+)/)?.[1]);
   await dlg.getByRole('button', { name: /^cancel$/i }).click();
@@ -308,6 +317,8 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     const email = await h.fanEmail(page);
     test.skip(!email, 'could not read the fan email in admin Users');
     await open(page, `${ADMIN}/membership`);
+    // The members table fills in after the page loads; wait for the fan's row before reading it.
+    await page.locator('main tbody tr', { hasText: email }).first().waitFor({ state: 'visible', timeout: 30000 }).catch(() => {});
     const row = (await readTable(page, email))[0];
     expect(row, 'the fan is in the admin members list').toBeTruthy();
     expect(String(row['Tier']).toLowerCase()).toBe(sub.tier.toLowerCase());
@@ -352,6 +363,8 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
       expect.soft(toNum(row['Invalid Entries']), `${c.title}: admin invalid entries = profile pending`).toBe(c.pending);
       expect.soft(toNum(row['Social Entries']), `${c.title}: admin social entries = profile social bonus`).toBe(c.social);
       expect.soft(toNum(row['Valid Entries']), `${c.title}: valid entries at or under the cap`).toBeLessThanOrEqual(CAP);
+      // Admin Users > Sweeps only offers running sweeps, so an ended sweep cannot be checked there.
+      if (/ended/i.test(c.status || '')) { console.log(`${c.title}: ended, skipping the Users > Sweeps dialog check`); continue; }
       const assign = await adminSweepEntriesFor(page, c.title);
       expect.soft(assign.now, `${c.title}: Users > Sweeps dialog shows the same entries`).toBe(c.entries);
       expect.soft(assign.max, 'the dialog cap is 20,000').toBe(CAP);
@@ -429,7 +442,7 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     const c = cardControls(page, card.title);
     await c.box.fill(String(qty));
     await c.add.click();
-    const confirm = page.getByRole('dialog').getByRole('button', { name: /confirm|yes|add/i }).first();
+    const confirm = page.locator('[role=dialog]:not([id^="cc-modal"])').getByRole('button', { name: /confirm|yes|add/i }).first();
     if (await confirm.isVisible({ timeout: 2000 }).catch(() => false)) await confirm.click();
 
     // Live: the header and the card change without a reload.
@@ -489,7 +502,7 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     await open(page, SUBS);
     let dlg = await openSubscriptionWindow(page, sub);
     await dlg.getByRole('button', { name: /cancel subscription/i }).click();
-    const sure = page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: /yes|confirm|cancel subscription/i }).last();
+    const sure = page.locator('[role=dialog]:not([id^="cc-modal"])').or(page.getByRole('alertdialog')).getByRole('button', { name: /yes|confirm|cancel subscription/i }).last();
     if (await sure.isVisible({ timeout: 3000 }).catch(() => false)) await sure.click();
     await settle(page, 2000);
     const cancelled = await readSubscription(page);
@@ -504,7 +517,7 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     const again = dlg.getByRole('button', { name: /reactivate|resume|restart|renew/i }).first();
     expect(await again.isVisible().catch(() => false), 'the window offers a way to reactivate').toBeTruthy();
     await again.click();
-    const sure2 = page.getByRole('dialog').getByRole('button', { name: /yes|confirm|reactivate/i }).last();
+    const sure2 = page.locator('[role=dialog]:not([id^="cc-modal"])').getByRole('button', { name: /yes|confirm|reactivate/i }).last();
     if (await sure2.isVisible({ timeout: 3000 }).catch(() => false)) await sure2.click();
     await settle(page, 2000);
     const back = await readSubscription(page);
