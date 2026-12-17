@@ -21,9 +21,9 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
     const href = await goCheckout.getAttribute('href').catch(() => null);
     if (href && /^https?:/.test(href)) await page.goto(href, { waitUntil: 'commit', timeout: 90000 });
     else await goCheckout.click({ noWaitAfter: true });
-    await page.waitForURL(u => /\/cn\//.test(String(u)) || /customer_authentication/.test(String(u)), { timeout: 90000 });
+    await page.waitForURL(u => /\/cn\//.test(String(u)) || /customer_authentication/.test(String(u)), { timeout: 90000, waitUntil: 'commit' });
     if (/customer_authentication/.test(page.url())) {
-      await page.waitForURL(/\/cn\//, { timeout: 20000 }).catch(() => {});
+      await page.waitForURL(/\/cn\//, { timeout: 20000, waitUntil: 'commit' }).catch(() => {});
       if (!/\/cn\//.test(page.url())) {
         throw new Error(`Signed-in checkout is broken: "Proceed to Checkout" went through Shopify's customer sign-in and stopped at ` +
           `"${await page.title()}" (${page.url().split('?')[0]}). This is a site bug, not a test problem.`);
@@ -34,7 +34,8 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
       await page.goto(`https://${settings.checkout.checkoutHost}/checkouts/cn/${token}/en-us?skip_shop_pay=true`);
     }
     await settle(page, 1500);
-    await page.locator('input[name=email], #email, input[name=firstName]').first().waitFor({ state: 'visible', timeout: 60000 });
+    // A signed-in fan with a saved address can land on the payment step, where the contact boxes are not shown.
+    await page.locator('input[name=email], #email, input[name=firstName], iframe[name^="card-fields-number"], button:has-text("Pay now")').first().waitFor({ state: 'visible', timeout: 60000 });
     const b = settings.checkout.billing;
     const email = page.locator('input[name=email], #email').first();
     if (await email.isVisible().catch(() => false)) await email.fill(settings.checkout.contactEmail);
@@ -58,13 +59,13 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
       await cardField('verification_value', 'verification_value').fill(card.cvc);
       if (card.nameOnCard) await cardField('name', 'name').fill(card.nameOnCard).catch(() => {});
       await page.getByRole('button', { name: /pay now|complete order/i }).click();
-      await page.waitForURL(/thank[-_]you|orders/, { timeout: 120000 });
+      await page.waitForURL(/thank[-_]you|orders/, { timeout: 120000, waitUntil: 'commit' });
     } else {
       // No card saved in settings.json: you type the staging card yourself and press Pay now.
       await page.bringToFront();
       const minutes = (settings.personWaitMinutes || 5) * 2;
       askPerson(`Checkout is filled up to the card. In the Chrome window, type your staging test card and press Pay now. Waiting ${minutes} minutes.`);
-      const paid = await page.waitForURL(/thank[-_]you|orders/, { timeout: minutes * 60000 }).then(() => true).catch(() => false);
+      const paid = await page.waitForURL(/thank[-_]you|orders/, { timeout: minutes * 60000, waitUntil: 'commit' }).then(() => true).catch(() => false);
       test.skip(!paid, `Nobody finished the payment within ${minutes} minutes`);
     }
     await expect(page.getByText(/thank you/i).first()).toBeVisible();
@@ -95,7 +96,9 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
     await h.eventually(page, `${SITE}/profile`, async () => page.getByText(titleRe).first().isVisible(), 'Sweep card on /profile');
     const card = page.locator('div').filter({ hasText: titleRe }).filter({ hasText: /entries/i }).last();
     await expect(card).toBeVisible();
-    await expect(card).toContainText(/\$10/);
+    // The sweep can hold earlier donations from other runs, so the total must be at least this $10.
+    const donated = Number(((await card.innerText()).match(/DONATED\s*\$([\d,]+)/i) || [, '0'])[1].replace(/,/g, ''));
+    expect(donated, 'the sweep card shows at least the $10 donation').toBeGreaterThanOrEqual(10);
     if (readState().bonusClicked) await expect(card.getByText(/social bonus/i).first()).toBeVisible();
   });
 

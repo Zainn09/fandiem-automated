@@ -365,9 +365,17 @@ async function adminRow(page, kind, title) {
 // Admin > Users > Sweeps dialog with the fan picked and a sweep chosen. Used by the cap and draw tests.
 async function openAssign(page, sweepTitle) {
   await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.match)}`);
-  await page.getByRole('button', { name: /^sweeps$/i }).first().click();
-  const dlg = page.getByRole('dialog');
-  await dlg.getByText(/select a sweeps/i).click();
+  const dlg = page.locator('[role=dialog]:not([id^="cc-modal"])');
+  const picker = dlg.getByText(/select a sweeps/i);
+  const sweepsBtn = page.getByRole('button', { name: /^sweeps$/i }).first();
+  await sweepsBtn.waitFor({ state: 'visible', timeout: 30000 });
+  await page.waitForTimeout(1000);   // the users table finishes loading; a click before that is lost
+  // Press Sweeps until the Assign Entries dialog is open (the first press can land before the row is ready).
+  for (let i = 0; i < 3 && !(await picker.isVisible().catch(() => false)); i++) {
+    await sweepsBtn.click();
+    await picker.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+  }
+  await picker.click();
   await page.keyboard.type(sweepTitle.slice(0, 18));
   await settle(page, 1200);
   await page.getByText(sweepTitle).last().click();
@@ -378,13 +386,13 @@ async function openAssign(page, sweepTitle) {
 // Fills Shopify checkout (contact, billing) and pays with the staging card from settings.json, or waits
 // for you to type the card yourself. Returns true once the thank-you page shows, false if nobody paid.
 async function payAtCheckout(page, what = 'this order') {
-  await page.waitForURL(/\/cn\/|\/checkouts\//, { timeout: 60000 });
+  await page.waitForURL(/\/cn\/|\/checkouts\//, { timeout: 60000, waitUntil: 'commit' });
   const m = page.url().match(/\/cn\/([^/?]+)/);
   if (m && (!page.url().includes(settings.checkout.checkoutHost) || !page.url().includes('skip_shop_pay'))) {
     await page.goto(`https://${settings.checkout.checkoutHost}/checkouts/cn/${m[1]}/en-us?skip_shop_pay=true`);
   }
   await settle(page, 1500);
-  await page.locator('input[name=email], #email, input[name=firstName]').first().waitFor({ state: 'visible', timeout: 60000 });
+  await page.locator('input[name=email], #email, input[name=firstName], iframe[name^="card-fields-number"], button:has-text("Pay now")').first().waitFor({ state: 'visible', timeout: 60000 });
   const b = settings.checkout.billing;
   const fill = async (sel, v) => { const el = page.locator(sel).first(); if (v && await el.isVisible().catch(() => false)) await el.fill(v); };
   await fill('input[name=email], #email', settings.checkout.contactEmail);
@@ -408,12 +416,12 @@ async function payAtCheckout(page, what = 'this order') {
     await cardField('verification_value', 'verification_value').fill(card.cvc);
     if (card.nameOnCard) await cardField('name', 'name').fill(card.nameOnCard).catch(() => {});
     await page.getByRole('button', { name: /pay now|complete order|subscribe/i }).last().click();
-    return page.waitForURL(/thank[-_]you|orders/, { timeout: 120000 }).then(() => true).catch(() => false);
+    return page.waitForURL(/thank[-_]you|orders/, { timeout: 120000, waitUntil: 'commit' }).then(() => true).catch(() => false);
   }
   await page.bringToFront();
   const minutes = (settings.personWaitMinutes || 5) * 2;
   askPerson(`Checkout for ${what} is filled up to the card. In the Chrome window, type your staging test card and press Pay now. Waiting ${minutes} minutes.`);
-  return page.waitForURL(/thank[-_]you|orders/, { timeout: minutes * 60000 }).then(() => true).catch(() => false);
+  return page.waitForURL(/thank[-_]you|orders/, { timeout: minutes * 60000, waitUntil: 'commit' }).then(() => true).catch(() => false);
 }
 
 // Reads a table on the current page into rows of { header: cell text }.
