@@ -12,8 +12,8 @@ test.describe.serial('Headliners @headliners', () => {
     await open(page, `${ADMIN}/headliners/new`);
     await page.locator(NAME).waitFor({ state: 'visible', timeout: 30000 });
     const files = page.locator('main input[type=file]');
-    await files.nth(0).setInputFiles(h.asset('qa-banner.png'));
-    await files.nth(1).setInputFiles(h.asset('qa-avatar.png'));
+    await h.uploadFiles(page, files.nth(0), h.asset('qa-banner.png'));
+    await h.uploadFiles(page, files.nth(1), h.asset('qa-avatar.png'));
     await page.locator(NAME).fill(name);
     await page.locator(HANDLE).fill(handle);
     const short = page.locator('main input[placeholder^="Two-time"], main textarea[placeholder^="Two-time"]').first();
