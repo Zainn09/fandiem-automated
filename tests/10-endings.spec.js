@@ -40,17 +40,16 @@ test.describe.serial('Auction and sweep endings @endings', () => {
     }
     trackRecord({ kind: 'auction', id: a.id, title: a.title, adminRow: row?.text });
     expect(row.text, 'admin list shows the auction as Ended').toMatch(/Ended/);
-    await page.locator('main tr', { hasText: a.title }).first().getByText(a.title).first().click();
-    await settle(page);
+    await h.adminIdByTitle(page, 'auctions', a.title);   // opens the auction (the row's Open link)
     await expect(page.getByText(/auction ended/i).first()).toBeVisible({ timeout: 30000 });
     let won = false;
     while (!won && Date.now() < deadline) {
       won = await page.locator('main').getByText(/winners?/i).first().isVisible().catch(() => false)
-        && await page.locator('main').getByText(settings.fanAccount.displayName).first().isVisible().catch(() => false);
+        && await page.locator('main').getByText(settings.fanAccount.match).first().isVisible().catch(() => false);
       if (!won) { await page.getByRole('button', { name: /refresh/i }).first().click().catch(() => page.reload()); await settle(page, 3000); }
     }
-    expect(won, `the winner (${settings.fanAccount.displayName}) is shown on the auction's admin page`).toBe(true);
-    trackRecord({ kind: 'auction', id: a.id, title: a.title, status: 'Ended', winner: settings.fanAccount.displayName });
+    expect(won, `the winner (${settings.fanAccount.match}) is shown on the auction's admin page`).toBe(true);
+    trackRecord({ kind: 'auction', id: a.id, title: a.title, status: 'Ended', winner: settings.fanAccount.match });
   });
 
   test('auction: no more bids after it ends @auctions @edge', async ({ page }) => {
@@ -92,7 +91,7 @@ test.describe.serial('Auction and sweep endings @endings', () => {
     if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) await confirm.click();
     await settle(page, 2000);
     await expect(page.locator('main').getByText(/Winners\s*\(?\s*[1-9]/).first()).toBeVisible({ timeout: 60000 });
-    const winnersText = await page.locator('main').innerText();
+    const winnersText = await page.locator('main').first().innerText();
     const winner = (winnersText.match(/Winners[^\n]*\n(?:Export\n)?([^\n]+)/) || [])[1] || 'someone';
     console.log(`Sweep winner drawn: ${winner}`);
     trackRecord({ kind: 'sweep', id: s.id, title: s.title, status: 'Ended', winner });

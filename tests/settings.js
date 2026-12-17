@@ -15,6 +15,8 @@ function merge(base, over) {
 }
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const settings = file === USER ? merge(read(EXAMPLE), read(USER)) : read(EXAMPLE);
+// How admin pages find the fan: the email when set (names can match other users), else the display name.
+settings.fanAccount.match = (settings.fanAccount.email || '').trim() || settings.fanAccount.displayName;
 
 module.exports = {
   settings,

@@ -144,8 +144,11 @@ async function openAuctionEdit(page, id) {
   await open(page, `${ADMIN}/auctions/${id}/edit`);
   await waitForValue(page.locator('input[name="auctionInfo.title"]'));
 }
+// "Save Auction" is only on the last step (6 Review & Submit), like the sweep wizard's save.
 async function saveAuction(page) {
+  await gotoStep(page, 6);
   await fixWizard(page);
+  await gotoStep(page, 6);
   await page.getByRole('button', { name: /save auction|save changes/i }).first().click();
   await toast(page, /saved|updated|success/i);
 }
@@ -162,10 +165,21 @@ async function setAuctionEnd(page, auction, end) {
 async function placeBid(page, auction) {
   await open(page, `${SITE}/auctions/${auction.slug}`);
   const bidBtn = page.getByRole('button', { name: /place bid|bid now|^bid \$/i }).first();
-  await bidBtn.waitFor({ state: 'visible', timeout: 60000 });
-  await bidBtn.click();
-  await page.getByRole('button', { name: /confirm|place bid/i }).last().click().catch(() => {});
-  await toast(page, /bid placed successfully/i);
+  const loginToBid = page.getByRole('button', { name: /log ?in to bid/i }).or(page.getByRole('link', { name: /log ?in to bid/i })).first();
+  // On a rerun the fan may already lead this auction: then there is no bid button, only "You're the highest bidder".
+  const leading = page.getByRole('button', { name: /you'?re the highest bidder/i }).first();
+  await bidBtn.or(loginToBid).or(leading).first().waitFor({ state: 'visible', timeout: 60000 });
+  if (await loginToBid.isVisible().catch(() => false)) {
+    throw new Error('fandiem.co is signed out in the suite\'s Chrome profile (the auction page shows "Log in to bid"). ' +
+      'Click "Sign in once" on the dashboard, sign in to fandiem.co again, then rerun.');
+  }
+  if (await bidBtn.isVisible().catch(() => false)) {
+    await bidBtn.click();
+    await page.getByRole('button', { name: /confirm|place bid/i }).last().click().catch(() => {});
+    await toast(page, /bid placed successfully/i);
+  } else {
+    console.log('The fan already leads this auction, so no new normal bid is placed.');
+  }
   await expect(page.getByText(/highest bidder/i).first()).toBeVisible({ timeout: 60000 });
   const current = await page.getByText(/current bid/i).first().locator('xpath=..').innerText().catch(() => '');
   const amount = (current.match(/\$[\d,.]+/) || [null])[0];

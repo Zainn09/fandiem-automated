@@ -16,8 +16,19 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
     // The cart drawer slides in; its checkout control is a link ("Proceed to Checkout now"), not a button.
     const goCheckout = page.locator('a, button, [role=button]').filter({ hasText: /proceed to checkout/i }).first();
     await goCheckout.waitFor({ state: 'visible', timeout: 30000 });
-    await goCheckout.click();
-    await page.waitForURL(/\/cn\//, { timeout: 60000 });
+    // The link goes through a chain of Shopify redirects that can take longer than a click's 20 s wait
+    // for the page to change, so open its address directly and give the checkout time to load.
+    const href = await goCheckout.getAttribute('href').catch(() => null);
+    if (href && /^https?:/.test(href)) await page.goto(href, { waitUntil: 'commit', timeout: 90000 });
+    else await goCheckout.click({ noWaitAfter: true });
+    await page.waitForURL(u => /\/cn\//.test(String(u)) || /customer_authentication/.test(String(u)), { timeout: 90000 });
+    if (/customer_authentication/.test(page.url())) {
+      await page.waitForURL(/\/cn\//, { timeout: 20000 }).catch(() => {});
+      if (!/\/cn\//.test(page.url())) {
+        throw new Error(`Signed-in checkout is broken: "Proceed to Checkout" went through Shopify's customer sign-in and stopped at ` +
+          `"${await page.title()}" (${page.url().split('?')[0]}). This is a site bug, not a test problem.`);
+      }
+    }
     const token = page.url().match(/\/cn\/([^/?]+)/)[1];
     if (!page.url().includes(settings.checkout.checkoutHost) || !page.url().includes('skip_shop_pay')) {
       await page.goto(`https://${settings.checkout.checkoutHost}/checkouts/cn/${token}/en-us?skip_shop_pay=true`);
@@ -93,7 +104,7 @@ test.describe.serial('Checkout and bonus entries @checkout', () => {
     await open(page, `${ADMIN}/sweeps/${sweep.id}`);
     const headers = (await page.getByRole('columnheader').allInnerTexts()).map(t => t.trim().toLowerCase());
     const col = name => headers.findIndex(t => t.startsWith(name));
-    const row = page.getByRole('row', { name: new RegExp(settings.fanAccount.displayName) }).first();
+    const row = page.getByRole('row', { name: new RegExp(esc(settings.fanAccount.match)) }).first();
     await expect(row).toBeVisible();
     const cells = await row.getByRole('cell').allInnerTexts();
     const num = name => Number((cells[col(name)] || '0').replace(/[^\d]/g, ''));

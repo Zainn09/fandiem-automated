@@ -35,7 +35,7 @@ const fmt = n => Number(n).toLocaleString('en-US');
 async function readProfile(page) {
   await page.getByText(/available entries/i).first().waitFor({ state: 'visible', timeout: 60000 });
   await settle(page, 1200);
-  return page.locator('main').evaluate(main => {
+  return page.locator('main').first().evaluate(main => {
     const lines = main.innerText.split('\n').map(s => s.trim()).filter(Boolean);
     const num = s => Number(String(s).replace(/[^\d]/g, ''));
     const before = (label, nth = 0) => {
@@ -104,7 +104,7 @@ async function readSubscription(page) {
   await open(page, SUBS);
   await page.getByText(/your subscriptions/i).first().waitFor({ state: 'visible', timeout: 60000 });
   await settle(page, 1000);
-  const text = await page.locator('main').innerText();
+  const text = await page.locator('main').first().innerText();
   const part = text.split(/your subscriptions/i)[1] || '';
   const lines = part.split('\n').map(s => s.trim()).filter(Boolean);
   if (!lines.length || /no subscriptions|don.?t have|do not have|no active|join the fans/i.test(lines[0])) return null;
@@ -137,17 +137,10 @@ async function adminTiers(page) {
   }));
 }
 
-// The fan's email, read from admin Users (kept in memory only, never written to results).
-async function fanEmail(page) {
-  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
-  const row = page.locator('main tbody tr', { hasText: settings.fanAccount.displayName }).first();
-  await row.waitFor({ state: 'visible', timeout: 30000 });
-  return (await row.innerText()).match(/[^\s@]+@[^\s@]+\.[a-z]{2,}/i)?.[0] || '';
-}
 
 async function adminBonusPool(page) {
-  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
-  const row = page.locator('main tbody tr', { hasText: settings.fanAccount.displayName }).first();
+  await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.match)}`);
+  const row = page.locator('main tbody tr', { hasText: settings.fanAccount.match }).first();
   await row.getByRole('button', { name: /^bonus$/i }).click();
   const dlg = page.getByRole('dialog');
   await expect(dlg.getByText(/current bonus pool/i)).toBeVisible();
@@ -175,7 +168,7 @@ async function adminFanRow(page, kind, title) {
   await link.click();
   await page.waitForURL(new RegExp(`/admin/${kind}/[0-9a-f-]{36}$`), { timeout: 30000 });
   await settle(page, 1500);
-  const rows = await readTable(page, settings.fanAccount.displayName);
+  const rows = await readTable(page, settings.fanAccount.match);
   return rows[0] || null;
 }
 
@@ -187,7 +180,7 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     expect(tiers.length, 'admin lists membership tiers').toBeGreaterThan(0);
     saveState({ membershipTiers: tiers });
     await open(page, PRIZE);
-    const body = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+    const body = (await page.locator('main').first().innerText()).replace(/\s+/g, ' ');
     for (const t of tiers.filter(t => !t.tenOnly)) {
       expect.soft(body, `${t.name} shows $${t.price}/mo`).toMatch(new RegExp(`${esc(t.name)}\\s*\\$${t.price}/mo`, 'i'));
       const panel = await selectTier(page, t.name);
@@ -204,7 +197,7 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     const ten = tiers.filter(t => t.tenOnly);
     test.skip(!ten.length, 'admin has no $10 sweeps-only tier');
     await open(page, PRIZE);
-    const body = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+    const body = (await page.locator('main').first().innerText()).replace(/\s+/g, ' ');
     for (const t of ten) expect(body, `"${t.variant}" stays off the prize page`).not.toMatch(new RegExp(`\\$${t.price}/mo`));
   });
 
@@ -312,7 +305,7 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
   test('admin Membership shows the fan with the same tier, price and next charge @happy', async ({ page }) => {
     const sub = readState().membership || await readSubscription(page);
     test.skip(!sub || sub.status !== 'ACTIVE', 'no active membership');
-    const email = await fanEmail(page);
+    const email = await h.fanEmail(page);
     test.skip(!email, 'could not read the fan email in admin Users');
     await open(page, `${ADMIN}/membership`);
     const row = (await readTable(page, email))[0];
@@ -369,13 +362,13 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
   test('auction: the fan bid shows in admin with its amount and hold @happy', async ({ page }) => {
     const auction = readState().auction || { title: 'QA-Auction-Hidden-1216 Updated' };
     const row = await adminFanRow(page, 'auctions', auction.title).catch(() => null);
-    test.skip(!row, `no bid by ${settings.fanAccount.displayName} on ${auction.title}`);
+    test.skip(!row, `no bid by ${settings.fanAccount.match} on ${auction.title}`);
     console.log(`Admin bid: ${row._cells.filter(c => !/@/.test(c)).join(' | ')}`);
     expect(toNum(row['Bid Amount'])).toBeGreaterThan(0);
     expect(row['Hold Status']).toMatch(/held|captured|charged|released/i);
     if (auction.slug) {
       await open(page, `${SITE}/auctions/${auction.slug}`);
-      const body = await page.locator('main').innerText();
+      const body = await page.locator('main').first().innerText();
       expect.soft(body, 'site auction page shows the same top bid').toContain(`$${toNum(row['Bid Amount']).toFixed(2)}`);
     }
   });
@@ -387,11 +380,16 @@ test.describe.serial('Membership, subscriptions and entry credits @membership', 
     for (const card of p.cards.slice(0, 4)) {
       await open(page, HISTORY);
       await page.getByText(/available entries/i).first().waitFor({ state: 'visible', timeout: 60000 });
-      await page.locator('main a').filter({ hasText: card.title }).first().getByText(card.title, { exact: true }).first().click();
+      const link = page.locator('main a').filter({ hasText: card.title }).first();
+      const href = await link.getAttribute('href');
+      await link.getByText(card.title, { exact: true }).first().click();
       await page.waitForURL(/\/(sweeps|prizes|auctions|pages)\//, { timeout: 30000 });
       await settle(page, 1000);
-      await expect.soft(page.getByText(card.title).first(), `${card.title} opens its own page`).toBeVisible();
-      console.log(`${card.title} -> ${new URL(page.url()).pathname}`);
+      // The page heading need not repeat the card text (the quarterly prize page is titled "Win Your $10k
+      // Dream Entertainment Experience"), so check the card opened its own link and the page is not a 404.
+      if (href) expect.soft(new URL(page.url()).pathname, `${card.title} opens its own page`).toBe(new URL(href, page.url()).pathname);
+      await expect.soft(page.getByText(/page not found|404/i).first(), `${card.title} page is not a 404`).toBeHidden();
+      console.log(`${card.title} -> ${new URL(page.url()).pathname} (heading: ${(await page.locator('h1').first().innerText().catch(() => '')) || 'none'})`);
     }
   });
 

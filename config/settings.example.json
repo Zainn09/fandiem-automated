@@ -15,8 +15,9 @@
   "liveCheckMinutes": 0,
   "_timesNote": "Admin times are Pacific. Tests start records now (Pacific) and end them later. endingInMinutes: how far ahead the ending tests set the new end time. endingWaitMinutes: how long they wait for the site to close it. liveCheckMinutes: 0 = off; otherwise the dashboard re-reads live auction data this often while idle.",
   "fanAccount": {
-    "_note": "The fandiem.co account you sign in with during `npm run login`. Used to find the user in admin.",
-    "displayName": "Test Abdul Rehman"
+    "_note": "The fandiem.co account you sign in with during `npm run login`. Admin pages find it by email (set email; the name alone can match another user).",
+    "displayName": "Test Abdul Rehman",
+    "email": ""
   },
   "freeEntry": {
     "contestId": "qa-sweep-public-1216",

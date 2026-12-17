@@ -8,8 +8,8 @@ const current = async dlg => Number(((await dlg.getByText(/current entries/i).in
 
 test.describe.serial('Users and entry cap @users', () => {
   test('find the fan in admin users @happy', async ({ page }) => {
-    await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.displayName)}`);
-    await expect(page.getByText(settings.fanAccount.displayName).first()).toBeVisible();
+    await open(page, `${ADMIN}/users?q=${encodeURIComponent(settings.fanAccount.match)}`);
+    await expect(page.getByText(settings.fanAccount.match).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^bonus$/i }).first()).toBeVisible();
   });
 
