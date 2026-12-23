@@ -10,6 +10,8 @@
     "test": "playwright test",
     "test:happy": "playwright test --grep @happy",
     "test:edge": "playwright test --grep @edge",
+    "test:increments": "playwright test --grep @increments",
+    "report:increments": "node scripts/increments-report.js",
     "report": "playwright show-report",
     "loadtest": "node scripts/loadtest.js",
     "vitals": "node scripts/vitals.js"

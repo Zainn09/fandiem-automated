@@ -92,3 +92,11 @@ Click **Membership and entries** on the dashboard. It reads the tier table in ad
 - `k6/worldwide.js` the worldwide test for Grafana Cloud k6
 - `assets/` test images used for covers and avatars
 - `results/` last run, history and the HTML report (made on first run)
+
+## Bid increments (tests/14 and 15)
+Test numbers match the QA checklist (1-56). Run all: `npm run test:increments`, then `npm run report:increments` writes `results\increments\REPORT.md` with the auction link, bidder, time, message and screenshots for every failure.
+
+- Tests that need a second bidder or a partner are skipped until you sign in once: `node scripts/login.js --as bidder-b` and `node scripts/login.js --as partner`.
+- Test 3 changes the shared default table for about two minutes, then puts it back and checks it.
+- `FANDIEM_HEADLESS=1` hides the browser (needed when the PC is locked). `FANDIEM_HOME=<main folder>` lets a git worktree use the main folder's settings and sign-in.
+- Checked by hand: Stripe amounts, emails, a fan with no saved card (49) and a declined card (52).
