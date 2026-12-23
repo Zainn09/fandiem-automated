@@ -300,17 +300,33 @@ test.describe('Card hold @increments @bidding', () => {
 
 test.describe('Late bids and auction end @increments @bidding', () => {
   test('#54 a bid in the last 10 minutes moves the end to 10 minutes after the bid @edge', async ({ page }) => {
-    const a = await auction(page, 'Late-Bid');
-    await setAuctionEnd(page, a, minutesFromNow(5));
-    await bid(page, a, 25);
-    const placed = Date.now();
-    await page.waitForTimeout(5000);
-    await I.openTable(page, a.id);
-    const end = await page.locator('input[name="rulesDates.endDate"]').inputValue();
-    const want = [h.pacific(new Date(placed + 9 * 60000)), h.pacific(new Date(placed + 10 * 60000)), h.pacific(new Date(placed + 11 * 60000))];
-    ev.note({ seen: `bid at ${h.pacific(new Date(placed))} PT, end is now ${end} PT` });
-    expect(want, `end time ${end}`).toContain(end.slice(0, 16));
-    keep({ late: a });
+    // Two ways to get a near end: made with it, or moved there by editing. Both should extend.
+    const seen = [];
+    const endBox = page.locator('input[name="rulesDates.endDate"]');
+    for (const how of ['created', 'edited']) {
+      const title = qaName(`Inc-Late-${how}`);
+      const a = await createAuction(page, { title, isPublic: false, startingBid: 25, end: how === 'created' ? minutesFromNow(8) : daysFromNow(1) });
+      ev.note({ auction: a, bidder: A });
+      if (how === 'edited') await setAuctionEnd(page, a, minutesFromNow(5));
+      await I.openTable(page, a.id);
+      const before = await endBox.inputValue();
+      const window = await page.locator('input[name="biddingSettings.antiSnipeMinutes"]').inputValue();
+      await bid(page, a, 25);
+      const placed = Date.now();
+      keep({ late: a });
+      // Give the site up to a minute to move the end.
+      let end = before;
+      while (end === before && Date.now() < placed + 60000) {
+        await page.waitForTimeout(8000);
+        await I.openTable(page, a.id);
+        end = await endBox.inputValue();
+      }
+      seen.push(`${how} (${a.slug}): window ${window} min, bid at ${h.pacific(new Date(placed))} PT, end was ${before}, now ${end}`);
+      ev.note({ seen: seen.join('; ') });
+      const want = [9, 10, 11].map(m => h.pacific(new Date(placed + m * 60000)));
+      if (!want.includes(end.slice(0, 16))) { await I.openAuction(page, a); await ev.shoot(page, `fail-54-${how}`); }
+      expect.soft(want, `${how}: end time after a late bid`).toContain(end.slice(0, 16));
+    }
   });
 
   // The Stripe amounts and the emails are not visible to the suite: see the report's "check by hand" list.
@@ -336,6 +352,7 @@ test.describe('Late bids and auction end @increments @bidding', () => {
     await page.waitForTimeout(3000);
     ev.note({ seen: (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 700) });
     // "Declare winners" is part of the page's own subtitle, so it does not count.
+    await expect(page.locator('main tr', { hasText: A }).filter({ hasText: 'Hold' }).or(page.locator('main tr', { hasText: 'Captured' })).first(), 'the payment').toContainText(/Captured\s*Paid/, { timeout: 120000 });
     await expect(page.locator('main').last().getByText(/winner/i).filter({ hasNotText: /declare winners/i }).first()).toBeVisible({ timeout: 60000 });
   });
 
