@@ -113,6 +113,49 @@ async function readBids(page) {
     history: (history.match(/\$[\d,.]+/g) || []).map(money)
   };
 }
+// A fan with no saved card gets "Save Payment Method" when bidding: card, address and the terms box. Email
+// and phone are already filled. These are Stripe's public test cards and a made-up address.
+const CARDS = { good: '4242424242424242', declined: '4000000000000341' };
+const cardForm = page => page.getByText(/^save payment method$/i).first();
+async function pickFrom(page, label, value) {
+  const native = page.locator('select').filter({ has: page.locator('option', { hasText: label }) }).first();
+  if (await native.count()) { await native.selectOption({ label: value }); return; }
+  await page.getByRole('combobox').filter({ hasText: label }).or(page.getByRole('button', { name: label })).or(page.getByText(label)).first().click();
+  const option = page.getByRole('option', { name: value, exact: true }).first();
+  if (!(await option.isVisible().catch(() => false))) await page.keyboard.type(value, { delay: 30 });
+  await option.or(page.getByText(value, { exact: true })).first().click();
+}
+async function fillCardForm(page, card = CARDS.good) {
+  await cardForm(page).waitFor({ state: 'visible', timeout: 15000 });
+  const stripeBox = async (names, v) => {
+    await expect.poll(async () => {
+      for (const f of page.frames()) {
+        const el = f.locator(names).first();
+        if (/stripe\.com/.test(f.url()) && await el.isVisible().catch(() => false)) { await el.click(); await el.pressSequentially(v, { delay: 40 }); return true; }
+      }
+      return false;
+    }, { message: `Stripe box ${names}`, timeout: 20000 }).toBe(true);
+  };
+  await stripeBox('input[name="cardnumber"], input[name="number"]', card);
+  await stripeBox('input[name="exp-date"], input[name="expiry"]', '1234');
+  await stripeBox('input[name="cvc"]', '123');
+  const fill = async (ph, v) => { const el = page.getByPlaceholder(ph).first(); if (!(await el.inputValue())) await el.fill(v); };
+  await fill(/^name\*?$/i, 'QA');
+  await fill(/^last name\*?$/i, 'Tester');
+  await fill(/^address\*?$/i, '1 Mystic Falls Street');
+  await pickFrom(page, /select country/i, 'United States');
+  await pickFrom(page, /province\/state/i, 'Louisiana');
+  await fill(/^city\*?$/i, 'New Orleans');
+  await fill(/^postal\/zip code\*?$/i, '70112');
+  await page.getByRole('checkbox', { name: /i agree/i }).or(page.locator('input[type=checkbox]:visible')).last().check();
+}
+const submitCardForm = page => page.getByRole('button', { name: /^place (max )?bid$/i }).last().click();
+// After pressing a bid button: fills the card form if it opens, otherwise carries on.
+async function cardIfAsked(page, success) {
+  await cardForm(page).or(page.getByText(success).first()).first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+  if (await cardForm(page).isVisible().catch(() => false)) { await fillCardForm(page); await submitCardForm(page); }
+}
+
 async function confirmIfAsked(page) {
   await page.getByRole('button', { name: /^confirm/i }).last().click({ timeout: 4000 }).catch(() => {});
 }
@@ -120,6 +163,7 @@ async function placeNormal(page, amount) {
   await expect.poll(async () => (await readBids(page)).next, { message: 'amount on the bid button' }).toBe(amount);
   await bidButton(page).click();
   await confirmIfAsked(page);
+  await cardIfAsked(page, /bid placed successfully/i);
   await h.toast(page, /bid placed successfully/i);
 }
 async function maxOptions(page) {
@@ -134,11 +178,12 @@ async function placeMax(page, amount) {
   await page.locator('select#maxBid').selectOption({ index: labels.findIndex(t => /\$/.test(t) && money(t) === amount) });
   await box(page).getByRole('button', { name: /^(place|update|raise|increase).*max bid/i }).first().click();
   await confirmIfAsked(page);
+  await cardIfAsked(page, /max(imum)? bid (of \$|set|placed|updated)/i);
   await h.toast(page, /max(imum)? bid (of \$|set|placed|updated)|max bid.*\$\d/i);
 }
 
 module.exports = {
   DEFAULT, nextBid, ladder, cell, readRows, setCell, setRows, defaultsButton, openDefaults, saveDefaults,
   restoreDefaults, openTable, savedRows, box, bidButton, leadingButton, loginToBid, openAuction, readBids,
-  placeNormal, maxOptions, placeMax
+  placeNormal, maxOptions, placeMax, CARDS, cardForm, fillCardForm, submitCardForm
 };
