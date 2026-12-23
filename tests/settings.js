@@ -3,8 +3,11 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
+// FANDIEM_HOME lets a git worktree use the main checkout's settings.json and signed-in Chrome profile
+// (both are git-ignored, so a worktree does not have them). Results still go to this folder.
+const HOME = process.env.FANDIEM_HOME || ROOT;
 const EXAMPLE = path.join(ROOT, 'config/settings.example.json');
-const USER = path.join(ROOT, 'config/settings.json');
+const USER = path.join(HOME, 'config/settings.json');
 const file = fs.existsSync(USER) ? USER : EXAMPLE;
 
 function merge(base, over) {
@@ -23,8 +26,8 @@ module.exports = {
   ROOT,
   SETTINGS_FILE: file,
   // The suite runs in its own Chrome profile; this file only marks that you finished signing in there.
-  STATE_FILE: path.join(ROOT, '.auth/signed-in.json'),
-  PROFILE_DIR: path.join(ROOT, '.auth/chrome-profile'),
+  STATE_FILE: path.join(HOME, '.auth/signed-in.json'),
+  PROFILE_DIR: path.join(HOME, '.auth/chrome-profile'),
   RUN_FILE: path.join(ROOT, 'results/run-state.json'),
   ASSETS: path.join(ROOT, 'assets')
 };
