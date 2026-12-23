@@ -106,9 +106,16 @@ async function createAuction(page, { title, isPublic = true, startingBid = 10, o
   const titleBox = page.locator('input[name="auctionInfo.title"]');
   await titleBox.waitFor({ state: 'visible', timeout: 30000 });
   // 1 Auction Info
-  await titleBox.fill(title);
-  await typeIfEmpty(page, `${title} is a test auction made by the QA suite.`);
-  await uploads(page, 'qa-cover.png', ['qa-media-1.png', 'qa-media-2.png']);
+  // The form can reset itself shortly after opening and wipe what was typed. Fill it again if that happens.
+  await page.waitForTimeout(2000);
+  for (let i = 0; i < 3; i++) {
+    await titleBox.fill(title);
+    await typeIfEmpty(page, `${title} is a test auction made by the QA suite.`);
+    await uploads(page, 'qa-cover.png', ['qa-media-1.png', 'qa-media-2.png']);
+    await page.waitForTimeout(1000);
+    if (await titleBox.inputValue().catch(() => '') === title) break;
+    console.log('The create form reset itself, filling step 1 again.');
+  }
   // 2 Partners
   await gotoStep(page, 2, 'main [role=combobox]');
   // A partner's own talent is set automatically, and a partner submits for approval instead of publishing.
