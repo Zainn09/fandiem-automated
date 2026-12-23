@@ -97,6 +97,27 @@ test.describe('Normal bids @increments @bidding', () => {
     });
   }
 
+  // With one bidder: the max bid list starts at the starting bid and steps by the same table.
+  test('the amounts offered from $450, $550, $900 and $55 follow the table (part of #24, 25, 26, 27) @edge', async ({ page }) => {
+    const seen = {};
+    for (const start of [450, 550, 900, 55]) {
+      const a = await auction(page, `Offer-${start}`, start);
+      await I.openAuction(page, a);
+      expect((await I.readBids(page)).next, `first bid from $${start}`).toBe(start);
+      seen[start] = (await I.maxOptions(page)).slice(0, 5);
+      ev.note({ seen: JSON.stringify(seen) });
+      expect(seen[start], `amounts offered from $${start}`).toEqual(I.ladder(DEFAULT, start, 5));
+    }
+  });
+  test('above the last range its step keeps applying: $90, $115, $140 (part of #28) @edge', async ({ page }) => {
+    const table = [[0, 99, 25]];
+    const a = await auction(page, 'Offer-90', 90, table);
+    await I.openAuction(page, a);
+    const seen = (await I.maxOptions(page)).slice(0, 5);
+    ev.note({ seen: String(seen) });
+    expect(seen).toEqual(I.ladder(table, 90, 5));
+  });
+
   test('#30 A and B click the same amount together: only one gets it @edge', async ({ page, bidderB }) => {
     const a = await auction(page, 'Same-Time');
     ev.note({ pageB: bidderB });
@@ -265,6 +286,18 @@ test.describe('Old auction @increments @bidding', () => {
   });
 });
 
+test.describe('Card hold @increments @bidding', () => {
+  test('a $100 bid shows a $115 hold in admin (part of #50) @edge', async ({ page }) => {
+    const a = await auction(page, 'Hold-100', 100);
+    await bid(page, a, 100);
+    await h.open(page, `${h.ADMIN}/auctions/${a.id}`);
+    const row = page.locator('main tr', { hasText: A }).first();
+    await expect(row).toContainText('$100.00', { timeout: 30000 });
+    ev.note({ seen: (await row.innerText()).replace(/\s+/g, ' ') });
+    await expect(row).toContainText(/Held\s*\$115\.00/);
+  });
+});
+
 test.describe('Late bids and auction end @increments @bidding', () => {
   test('#54 a bid in the last 10 minutes moves the end to 10 minutes after the bid @edge', async ({ page }) => {
     const a = await auction(page, 'Late-Bid');
@@ -281,14 +314,29 @@ test.describe('Late bids and auction end @increments @bidding', () => {
   });
 
   // The Stripe amounts and the emails are not visible to the suite: see the report's "check by hand" list.
+  test('an auction that ended with no bids has no winner and no charge in admin (part of #56) @edge', async ({ page }) => {
+    const rec = (readState().records || []).find(r => /Inc-Ended/.test(r.title));
+    test.skip(!rec, 'needs the ended auction from #14');
+    ev.note({ auction: rec });
+    await h.open(page, `${h.ADMIN}/auctions/${rec.id}`);
+    const main = page.locator('main').last();
+    await expect(main.getByText(/no bids were placed/i)).toBeVisible();
+    ev.note({ seen: (await main.innerText()).replace(/\s+/g, ' ').slice(-160) });
+    await expect(main.locator('tr', { hasText: '$' })).toHaveCount(0);
+  });
+
   test('the auction ends and A is shown as the winner (part of #55) @edge', async ({ page }) => {
     test.setTimeout(30 * 60000);
     const a = inc().late;
     test.skip(!a, 'needs the auction from #54');
+    ev.note({ auction: a, bidder: A });
     await expect.poll(async () => (await adminRow(page, 'auctions', a.title)).text, { timeout: 20 * 60000, intervals: [30000] }).toMatch(/Ended/);
     await h.adminIdByTitle(page, 'auctions', a.title);
     await expect(page.locator('main').last().getByText(A).first()).toBeVisible({ timeout: 60000 });
-    await expect(page.locator('main').last().getByText(/winner/i).first()).toBeVisible({ timeout: 60000 });
+    await page.waitForTimeout(3000);
+    ev.note({ seen: (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 700) });
+    // "Declare winners" is part of the page's own subtitle, so it does not count.
+    await expect(page.locator('main').last().getByText(/winner/i).filter({ hasNotText: /declare winners/i }).first()).toBeVisible({ timeout: 60000 });
   });
 
   test('#53 admin removes the top bidder: the next bid is recalculated from the table @edge', async ({ page, bidderB }) => {
