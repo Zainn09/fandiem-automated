@@ -15,7 +15,7 @@ function toStaging(url) {
 }
 
 // Opens your installed Chrome with the suite's own saved profile (.auth/chrome-profile).
-async function openProfile() {
+async function openProfile(dir = PROFILE_DIR) {
   const opts = {
     headless: settings.headless,
     slowMo: settings.slowMoMs,
@@ -23,13 +23,24 @@ async function openProfile() {
     acceptDownloads: true
   };
   try {
-    return await chromium.launchPersistentContext(PROFILE_DIR, { ...opts, channel: settings.browserChannel || 'chrome' });
+    return await chromium.launchPersistentContext(dir, { ...opts, channel: settings.browserChannel || 'chrome' });
   } catch (e) {
     if (/user data directory is already in use|ProcessSingleton|lock/i.test(String(e))) {
       throw new Error('The suite\'s Chrome profile is already open. Close the other test window and run again.');
     }
-    return chromium.launchPersistentContext(PROFILE_DIR, opts);
+    return chromium.launchPersistentContext(dir, opts);
   }
+}
+
+// When the site session has lapsed, /profile shows "Log In". The Shopify sign-in behind it usually lives
+// longer, so pressing Log In brings the fan back without a password. Returns true once signed in.
+async function restoreFan(page) {
+  const login = page.getByRole('button', { name: /^log in$/i }).or(page.getByRole('link', { name: /^log in$/i })).first();
+  const out = page.getByText(/^log ?out$/i).first();
+  await login.or(out).first().waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
+  if (await out.isVisible().catch(() => false)) return true;
+  await login.click({ timeout: 5000 }).catch(() => {});
+  return out.waitFor({ state: 'visible', timeout: 45000 }).then(() => true).catch(() => false);
 }
 
 const test = base.extend({
@@ -43,6 +54,7 @@ const test = base.extend({
     const warm = await ctx.newPage();
     await warm.goto(`${SITE}/profile`, { waitUntil: 'domcontentloaded' }).catch(() => {});
     await warm.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await restoreFan(warm);
     await warm.close().catch(() => {});
     await use(ctx);
     await ctx.close().catch(() => {});
@@ -443,7 +455,7 @@ const toNum = s => Number(String(s ?? '').replace(/[^\d.-]/g, '')) || 0;
 function askPerson(msg) { console.log(`\n>>> ACTION NEEDED: ${msg}\n`); }
 
 module.exports = {
-  test, expect, settings, ADMIN, SITE, TZ, toStaging, qaName, slugify, stamp, esc,
+  openProfile, restoreFan, test, expect, settings, ADMIN, SITE, TZ, toStaging, qaName, slugify, stamp, esc,
   readState, saveState, trackRecord, talent, charity, asset,
   pacific, minutesFromNow, daysFromNow, fillDate,
   settle, open, waitForValue, uploadFiles, eventually, listingHas,
