@@ -117,16 +117,20 @@ async function readBids(page) {
 // and phone are already filled. These are Stripe's public test cards and a made-up address.
 const CARDS = { good: '4242424242424242', declined: '4000000000000341' };
 const cardForm = page => page.getByText(/^save payment method$/i).first();
+// Country and state are the site's own dropdowns: the choices are plain text, hidden until it is opened.
 async function pickFrom(page, label, value) {
-  const native = page.locator('select').filter({ has: page.locator('option', { hasText: label }) }).first();
-  if (await native.count()) { await native.selectOption({ label: value }); return; }
-  await page.getByRole('combobox').filter({ hasText: label }).or(page.getByRole('button', { name: label })).or(page.getByText(label)).first().click();
-  const option = page.getByRole('option', { name: value, exact: true }).first();
-  if (!(await option.isVisible().catch(() => false))) await page.keyboard.type(value, { delay: 30 });
-  await option.or(page.getByText(value, { exact: true })).first().click();
+  const choice = page.getByText(value, { exact: true }).locator('visible=true').first();
+  for (let i = 0; i < 4 && !(await choice.isVisible().catch(() => false)); i++) {
+    await page.getByText(label).locator('visible=true').first().click();
+    await choice.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  }
+  await choice.click();
+  await expect(page.getByText(label).locator('visible=true'), `${value} is picked`).toHaveCount(0);
 }
 async function fillCardForm(page, card = CARDS.good) {
   await cardForm(page).waitFor({ state: 'visible', timeout: 15000 });
+  // The cookie notice covers the terms box and Place Bid.
+  await page.getByRole('button', { name: /^reject$/i }).first().click({ timeout: 3000 }).catch(() => {});
   const stripeBox = async (names, v) => {
     await expect.poll(async () => {
       for (const f of page.frames()) {
@@ -142,6 +146,8 @@ async function fillCardForm(page, card = CARDS.good) {
   const fill = async (ph, v) => { const el = page.getByPlaceholder(ph).first(); if (!(await el.inputValue())) await el.fill(v); };
   await fill(/^name\*?$/i, 'QA');
   await fill(/^last name\*?$/i, 'Tester');
+  const phone = page.locator('input[type=tel]:visible').first();
+  if ((await phone.inputValue()).replace(/\D/g, '').length < 11) { await phone.click(); await phone.press('End'); await phone.pressSequentially('2232232323', { delay: 40 }); }
   await fill(/^address\*?$/i, '1 Mystic Falls Street');
   await pickFrom(page, /select country/i, 'United States');
   await pickFrom(page, /province\/state/i, 'Louisiana');
