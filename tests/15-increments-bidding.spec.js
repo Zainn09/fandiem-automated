@@ -298,6 +298,42 @@ test.describe('Card hold @increments @bidding', () => {
   });
 });
 
+// Stripe's card boxes sit in its own iframes on the page.
+const cardBox = p => p.frameLocator('iframe[src*="stripe.com"][title*="payment" i], iframe[src*="stripe.com"][title*="card" i]').locator('input[name="number"], input[name="cardnumber"]').first();
+test.describe('Cards @increments @bidding', () => {
+  test('#49 with no saved card, the card form opens before the bid @edge', async ({ page, noCardFan }) => {
+    const a = await auction(page, 'No-Card');
+    ev.note({ bidder: 'Fan with no card', pageB: noCardFan });
+    await I.openAuction(noCardFan, a);
+    await I.bidButton(noCardFan).click();
+    await expect(cardBox(noCardFan), 'the card form').toBeVisible({ timeout: 30000 });
+    await sees(page, a, { count: 0 }, 'no bid is placed');
+  });
+
+  test('#52 a declined card: the bid is not placed and an error shows @edge', async ({ page, declinedFan }) => {
+    const a = await auction(page, 'Declined');
+    ev.note({ bidder: 'Fan with the declined card', pageB: declinedFan });
+    await I.openAuction(declinedFan, a);
+    await I.bidButton(declinedFan).click();
+    if (await cardBox(declinedFan).waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false)) {
+      // Stripe's public test card that saves fine and is declined when charged or held.
+      const fill = async (names, v) => {
+        for (const f of declinedFan.frames()) {
+          const el = f.locator(names).first();
+          if (await el.isVisible().catch(() => false)) { await el.fill(v); return; }
+        }
+      };
+      await fill('input[name="number"], input[name="cardnumber"]', '4000000000000341');
+      await fill('input[name="expiry"], input[name="exp-date"]', '12 / 34');
+      await fill('input[name="cvc"]', '123');
+      await fill('input[name="postalCode"], input[name="postal"]', '10001');
+      await declinedFan.getByRole('button', { name: /^(save|add|confirm|submit|continue|place)/i }).last().click();
+    }
+    await expect(declinedFan.getByText(/declin|failed|could not|unable|try (again|another)/i).first(), 'an error shows').toBeVisible({ timeout: 45000 });
+    await sees(page, a, { count: 0 }, 'no bid is placed');
+  });
+});
+
 test.describe('Late bids and auction end @increments @bidding', () => {
   test('#54 a bid in the last 10 minutes moves the end to 10 minutes after the bid @edge', async ({ page }) => {
     // Two ways to get a near end: made with it, or moved there by editing. Both should extend.
