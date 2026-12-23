@@ -301,6 +301,19 @@ test.describe('Card hold @increments @bidding', () => {
   });
 });
 
+test.describe('Outbid @increments @bidding', () => {
+  test('the outbid fan\'s hold is released and only the leader is held (part of #51) @edge', async ({ page }) => {
+    const rec = (readState().records || []).find(r => /Inc-Ladder-28/.test(r.title));
+    test.skip(!rec, 'needs the auction from #28');
+    ev.note({ auction: rec });
+    await h.open(page, `${h.ADMIN}/auctions/${rec.id}`);
+    const row = amount => page.locator('main tr', { hasText: amount }).first();
+    await expect(row('$140.00')).toContainText(/Held\s*\$161\.00/, { timeout: 30000 });
+    await expect(row('$115.00')).toContainText('Released');
+    ev.note({ seen: (await page.locator('main tr').allInnerTexts()).slice(1).map(t => t.replace(/\s+/g, ' ')).join(' / ') });
+  });
+});
+
 test.describe('Cards @increments @bidding', () => {
   test('#49 with no saved card, the card form opens before the bid @edge', async ({ page, noCardFan }) => {
     const a = await auction(page, 'No-Card');
