@@ -170,6 +170,18 @@ async function cardIfAsked(page, success) {
   if (await cardForm(page).isVisible().catch(() => false)) { await fillCardForm(page); await submitCardForm(page); }
 }
 
+// The words a refused bid shows: a toast, an alert or red text. Buttons and the auction's own title do not count.
+async function errorText(page, pattern, timeout = 45000) {
+  let found = '';
+  await expect.poll(async () => {
+    const texts = await page.locator('[data-sonner-toast], [role=alert], [role=status], [class*="toast" i], [class*="error" i], [class*="red-"], [class*="destructive" i], p, span')
+      .locator('visible=true').allInnerTexts().catch(() => []);
+    found = texts.map(t => t.replace(/\s+/g, ' ').trim()).filter(t => t && t.length < 300 && !/^QA-|^place (max )?bid/i.test(t) && pattern.test(t)).sort((a, b) => a.length - b.length)[0] || '';
+    return found !== '';
+  }, { message: `a message matching ${pattern}`, timeout, intervals: [300] }).toBe(true);
+  return found;
+}
+
 async function confirmIfAsked(page) {
   await page.getByRole('button', { name: /^confirm/i }).last().click({ timeout: 4000 }).catch(() => {});
 }
@@ -199,5 +211,5 @@ async function placeMax(page, amount) {
 module.exports = {
   DEFAULT, nextBid, ladder, cell, readRows, setCell, setRows, defaultsButton, openDefaults, saveDefaults,
   restoreDefaults, openTable, savedRows, box, bidButton, leadingButton, loginToBid, openAuction, readBids,
-  placeNormal, maxOptions, placeMax, CARDS, cardForm, fillCardForm, submitCardForm
+  errorText, placeNormal, maxOptions, placeMax, CARDS, cardForm, fillCardForm, submitCardForm
 };

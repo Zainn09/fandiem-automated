@@ -200,11 +200,14 @@ test.describe('Max bids @increments @bidding', () => {
     await sees(page, a, { current: 75, leading: true }, 'A leads at $75');
     await I.openAuction(bidderB, a);
     await I.bidButton(bidderB).click();
-    await expect(bidderB.getByText(/\$150/).first(), 'B is told to bid at least $150').toBeVisible({ timeout: 30000 });
+    const told = await I.errorText(bidderB, /(at least|minimum|must be|higher|next|outbid).*\$150|\$150.*(or more|or higher|minimum)/i, 30000);
+    console.log('B is told:', told);
+    await ev.shoot(bidderB, 'fail-37-message');
     await sees(page, a, { current: 100, leading: true }, 'A goes to $100');
     await bid(bidderB, a, 150);
     await page.waitForTimeout(5000);
     await sees(bidderB, a, { current: 150, leading: true }, 'B leads at $150, no auto-bid from A');
+    ev.note({ seen: `B was told: ${told}` });
   });
 });
 
@@ -310,7 +313,7 @@ test.describe('Cards @increments @bidding', () => {
   });
 
   test('#52 a declined card: the bid is not placed and an error shows @edge', async ({ page, declinedFan }) => {
-    const a = await auction(page, 'Declined');
+    const a = await auction(page, 'Bad-Card');
     ev.note({ bidder: 'Fan with the declined card', pageB: declinedFan });
     await I.openAuction(declinedFan, a);
     await I.bidButton(declinedFan).click();
@@ -318,9 +321,12 @@ test.describe('Cards @increments @bidding', () => {
       await I.fillCardForm(declinedFan, I.CARDS.declined);
       await I.submitCardForm(declinedFan);
     }
-    await expect(declinedFan.getByText(/declin|failed|could not|unable|try (again|another)/i).first(), 'an error shows').toBeVisible({ timeout: 45000 });
+    const error = await I.errorText(declinedFan, /declin|failed|could not|couldn.t|unable|try (again|another)|insufficient/i);
+    console.log('The declined fan is told:', error);
     await ev.shoot(declinedFan, 'fail-52-error');
+    await declinedFan.waitForTimeout(8000);   // a late bid would show by now
     await sees(declinedFan, a, { count: 0 }, 'no bid is placed');
+    ev.note({ seen: `Error shown: ${error}` });
   });
 });
 
