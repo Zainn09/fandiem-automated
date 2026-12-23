@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test: base, expect, chromium } = require('@playwright/test');
-const { settings, RUN_FILE, ASSETS, STATE_FILE, PROFILE_DIR } = require('./settings');
+const { settings, RUN_FILE, ASSETS, STATE_FILE, PROFILE_DIR, EXTRA_PROFILES } = require('./settings');
 
 const ADMIN = settings.adminUrl.replace(/\/$/, '');
 const SITE = settings.siteUrl.replace(/\/$/, '');
@@ -43,6 +43,20 @@ async function restoreFan(page) {
   return out.waitFor({ state: 'visible', timeout: 45000 }).then(() => true).catch(() => false);
 }
 
+async function extraPage(who, use, testInfo) {
+  const dir = EXTRA_PROFILES[who];
+  testInfo.skip(!fs.existsSync(path.join(dir, 'signed-in.json')), `needs a ${who} sign-in: node scripts/login.js --as ${who}`);
+  const ctx = await openProfile(dir);
+  try {
+    const page = await ctx.newPage();
+    if (who === 'bidder-b') {
+      await open(page, `${SITE}/profile`);
+      if (!(await restoreFan(page))) throw new Error('Bidder B is signed out. Run: node scripts/login.js --as bidder-b');
+    }
+    await use(page);
+  } finally { await ctx.close().catch(() => {}); }
+}
+
 const test = base.extend({
   profile: [async ({}, use) => {
     const ctx = await openProfile();
@@ -72,6 +86,10 @@ const test = base.extend({
     }
     if (settings.keepTabsOpen === false) await page.close().catch(() => {});
   },
+  // A second fan and a partner, each in its own signed-in profile. The test is skipped until you sign in
+  // once with: node scripts/login.js --as bidder-b   (or --as partner)
+  bidderB: async ({}, use, testInfo) => { await extraPage('bidder-b', use, testInfo); },
+  partnerPage: async ({}, use, testInfo) => { await extraPage('partner', use, testInfo); },
   // A signed-out browser for checks that must not touch your saved sign-in (e.g. a password gate).
   guestPage: async ({}, use) => {
     const b = await chromium.launch({ headless: settings.headless, slowMo: settings.slowMoMs });
