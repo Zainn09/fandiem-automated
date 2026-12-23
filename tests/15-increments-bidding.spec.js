@@ -407,11 +407,16 @@ test.describe('Late bids and auction end @increments @bidding', () => {
     await bid(page, a, 25); await bid(bidderB, a, 50); await bid(page, a, 75);
     const admin = await page.context().newPage();
     await h.open(admin, `${h.ADMIN}/auctions/${a.id}`);
-    await admin.locator('main tr', { hasText: A }).first().getByRole('button', { name: /remove|delete/i }).first().click();
-    await admin.getByRole('button', { name: /^(remove|delete|yes|confirm)/i }).last().click({ timeout: 5000 }).catch(() => {});
-    await toast(admin, /removed|success/i);
+    // Admin removes a bid from the row's three-dot menu: Cancel Bid.
+    await admin.locator('main tr', { hasText: A }).filter({ hasText: '$75.00' }).getByRole('button').last().click();
+    await admin.getByRole('menuitem', { name: /^cancel bid$/i }).click();
+    // It asks "Removes this bidder's bids on top and turns off their max bid ..." with No / Yes.
+    await admin.getByRole('button', { name: /^yes$/i }).click();
+    await admin.waitForTimeout(5000);
+    console.log('Bids after:', (await admin.locator('main tr').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')).join(' / '));
+    await ev.shoot(admin, 'fail-53-admin');
     await admin.close();
-    // Only B's $50 is left if removing a bidder takes all their bids away: next is $75.
+    // B's $50 leads again, so A is offered $75.
     await sees(page, a, { current: 50, next: 75 }, 'recalculated from $50');
   });
 });
