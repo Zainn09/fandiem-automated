@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test: base, expect, chromium } = require('@playwright/test');
-const { settings, RUN_FILE, ASSETS, STATE_FILE, PROFILE_DIR, EXTRA_PROFILES } = require('./settings');
+const { settings, RUN_FILE, ASSETS, STATE_FILE, PROFILE_DIR, EXTRA_ACCOUNTS } = require('./settings');
 
 const ADMIN = settings.adminUrl.replace(/\/$/, '');
 const SITE = settings.siteUrl.replace(/\/$/, '');
@@ -44,14 +44,14 @@ async function restoreFan(page) {
 }
 
 async function extraPage(who, use, testInfo) {
-  const dir = EXTRA_PROFILES[who];
-  testInfo.skip(!fs.existsSync(path.join(dir, 'signed-in.json')), `needs a ${who} sign-in: node scripts/login.js --as ${who}`);
-  const ctx = await openProfile(dir);
+  const account = EXTRA_ACCOUNTS[who];
+  testInfo.skip(!fs.existsSync(account.state), `needs the ${account.label} sign-in: node scripts/login.js --as ${who}`);
+  const ctx = await openProfile(account.dir);
   try {
     const page = await ctx.newPage();
-    if (who === 'bidder-b') {
+    if (account.site) {
       await open(page, `${SITE}/profile`);
-      if (!(await restoreFan(page))) throw new Error('Bidder B is signed out. Run: node scripts/login.js --as bidder-b');
+      if (!(await restoreFan(page))) throw new Error(`${account.label} is signed out. Run: node scripts/login.js --as ${who}`);
     }
     await use(page);
   } finally { await ctx.close().catch(() => {}); }
@@ -86,9 +86,12 @@ const test = base.extend({
     }
     if (settings.keepTabsOpen === false) await page.close().catch(() => {});
   },
-  // A second fan and a partner, each in its own signed-in profile. The test is skipped until you sign in
-  // once with: node scripts/login.js --as bidder-b   (or --as partner)
+  // The extra accounts, each in its own signed-in profile. A test is skipped until you sign that account in
+  // once, from the dashboard or with: node scripts/login.js --as bidder-b
   bidderB: async ({}, use, testInfo) => { await extraPage('bidder-b', use, testInfo); },
+  bidderC: async ({}, use, testInfo) => { await extraPage('bidder-c', use, testInfo); },
+  noCardFan: async ({}, use, testInfo) => { await extraPage('no-card', use, testInfo); },
+  declinedFan: async ({}, use, testInfo) => { await extraPage('declined-card', use, testInfo); },
   partnerPage: async ({}, use, testInfo) => { await extraPage('partner', use, testInfo); },
   // A signed-out browser for checks that must not touch your saved sign-in (e.g. a password gate).
   guestPage: async ({}, use) => {

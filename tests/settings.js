@@ -25,6 +25,20 @@ settings.fanAccount.match = (settings.fanAccount.email || '').trim() || settings
 // so screenshots there time out.
 if (process.env.FANDIEM_HEADLESS) settings.headless = process.env.FANDIEM_HEADLESS === '1';
 
+// Extra accounts, each signed in once in its own Chrome profile (scripts/login.js --as <name>).
+const EXTRA_ACCOUNTS = {
+  'bidder-b': { label: 'Bidder B', site: true, todo: 'Sign in to fandiem.co with a second fan account, not the main fan. It needs a saved test card.' },
+  'bidder-c': { label: 'Bidder C', site: true, todo: 'Sign in to fandiem.co with a third fan account. It needs a saved test card.' },
+  partner: { label: 'Partner', admin: true, partner: true, todo: 'Sign in to partners.fandiem.co with a partner account, not a platform admin.' },
+  'no-card': { label: 'Fan with no card', site: true, todo: 'Sign in to fandiem.co with a fan that has never saved a card. Do not add one.' },
+  'declined-card': { label: 'Fan with the declined card', site: true, todo: 'Sign in to fandiem.co with the fan for the declined card. If it has no card yet, the test adds the Stripe test card ending 0341.' }
+};
+for (const [name, a] of Object.entries(EXTRA_ACCOUNTS)) {
+  a.name = name;
+  a.dir = path.join(HOME, `.auth/chrome-profile-${name}`);
+  a.state = path.join(a.dir, 'signed-in.json');
+}
+
 module.exports = {
   settings,
   ROOT,
@@ -32,8 +46,7 @@ module.exports = {
   // The suite runs in its own Chrome profile; this file only marks that you finished signing in there.
   STATE_FILE: path.join(HOME, '.auth/signed-in.json'),
   PROFILE_DIR: path.join(HOME, '.auth/chrome-profile'),
-  // Extra sign-ins, each in its own Chrome profile: a second bidder and a partner (scripts/login.js --as ...).
-  EXTRA_PROFILES: { 'bidder-b': path.join(HOME, '.auth/chrome-profile-bidder-b'), partner: path.join(HOME, '.auth/chrome-profile-partner') },
+  EXTRA_ACCOUNTS,
   RUN_FILE: path.join(ROOT, 'results/run-state.json'),
   ASSETS: path.join(ROOT, 'assets')
 };
