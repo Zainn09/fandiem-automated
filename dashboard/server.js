@@ -4,13 +4,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { ROOT, STATE_FILE, RUN_FILE, SETTINGS_FILE, settings } = require('../tests/settings');
+const { ROOT, STATE_FILE, RUN_FILE, SETTINGS_FILE, EXTRA_ACCOUNTS, settings } = require('../tests/settings');
 
 const PORT = Number(process.env.PORT || 4545);
 const CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
 const RESULTS = path.join(ROOT, 'results', 'last-run.json');
 const HISTORY = path.join(ROOT, 'results', 'history.json');
-let child = null, current = null;
+let child = null, current = null, signingIn = STATE_FILE;   // signingIn: the account whose window is open
 const clients = new Set();
 const log = [];
 
@@ -88,6 +88,7 @@ function status() {
   return {
     signedIn: fs.existsSync(STATE_FILE),
     signedInAt: fs.existsSync(STATE_FILE) ? fs.statSync(STATE_FILE).mtime : null,
+    accounts: Object.values(EXTRA_ACCOUNTS).map(a => ({ name: a.name, label: a.label, todo: a.todo, signedIn: fs.existsSync(a.state) })),
     settingsFile: path.basename(SETTINGS_FILE),
     cardReady: Boolean(card.number && card.expiry && card.cvc),
     installed: fs.existsSync(CLI),
@@ -155,8 +156,14 @@ http.createServer(async (req, res) => {
     return json(res, { ok: start(`Load test: ${scenario}, ${users} people, ${seconds}s`, args) });
   }
   if (p === '/api/reset' && req.method === 'POST') { try { fs.unlinkSync(RUN_FILE); } catch {} return json(res, { ok: true }); }
-  if (p === '/api/login' && req.method === 'POST') return json(res, { ok: start('Sign in once', [path.join(ROOT, 'scripts', 'login.js')]) });
-  if (p === '/api/save-login' && req.method === 'POST') { fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true }); fs.writeFileSync(path.join(path.dirname(STATE_FILE), 'save-now.flag'), '1'); return json(res, { ok: true }); }
+  if (p === '/api/login' && req.method === 'POST') {
+    const { as } = await body(req);
+    if (as && !Object.hasOwn(EXTRA_ACCOUNTS, as)) return json(res, { ok: false, error: 'Unknown account.' }, 400);
+    const ok = start(as ? `Sign in once: ${EXTRA_ACCOUNTS[as].label}` : 'Sign in once', [path.join(ROOT, 'scripts', 'login.js'), ...(as ? ['--as', as] : [])]);
+    if (ok) signingIn = as ? EXTRA_ACCOUNTS[as].state : STATE_FILE;
+    return json(res, { ok });
+  }
+  if (p === '/api/save-login' && req.method === 'POST') { fs.mkdirSync(path.dirname(signingIn), { recursive: true }); fs.writeFileSync(path.join(path.dirname(signingIn), 'save-now.flag'), '1'); return json(res, { ok: true }); }
   if (p === '/api/stop' && req.method === 'POST') { if (child) child.kill(); return json(res, { ok: true }); }
   if (p.startsWith('/report')) {
     const rel = decodeURIComponent(p.replace(/^\/report\/?/, '')) || 'index.html';
