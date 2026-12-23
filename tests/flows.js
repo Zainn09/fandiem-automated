@@ -151,8 +151,13 @@ async function saveAuction(page) {
   await gotoStep(page, 6);
   await fixWizard(page);
   await gotoStep(page, 6);
+  // Saving shows no message: it sends auction.update and goes back to the list. (Looking for the word
+  // "updated" used to pass only because older QA auctions in that list have "Updated" in their title.)
+  const saved = page.waitForResponse(r => r.request().method() === 'POST' && /auction\.update/.test(r.url()), { timeout: 60000 });
   await page.getByRole('button', { name: /save auction|save changes/i }).first().click();
-  await toast(page, /saved|updated|success/i);
+  const res = await saved;
+  if (res.status() !== 200) throw new Error(`Saving the auction failed: HTTP ${res.status()} ${(await res.text().catch(() => '')).slice(0, 300)}`);
+  await expect(page, 'the edit page closes after saving').not.toHaveURL(/\/edit/, { timeout: 60000 });
 }
 async function setAuctionEnd(page, auction, end) {
   await openAuctionEdit(page, auction.id);
