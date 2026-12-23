@@ -82,7 +82,10 @@ test.describe('Default increments table @increments', () => {
     try {
       await I.openDefaults(page);
       await I.setCell(page, 1, 'increment', 30);
-      await I.saveDefaults(page);
+      const saved = await I.saveDefaults(page);
+      // Soft: a wrong answer from the server fails the test, but the checks below still run.
+      expect.soft(saved, 'Save Default answers OK and closes the dialog').toEqual({ status: 200, message: '', closed: true });
+      await ev.shoot(page, 'fail-3-4-save-default');
       expect(await I.openDefaults(page), 'the change is saved').toEqual(changed);
       const fresh = await createAuction(page, { title: qaName('Inc-After-Default'), isPublic: false, startingBid: 25 });
       ev.note({ auction: fresh });
@@ -113,6 +116,7 @@ test.describe('Increments table on create and edit @increments', () => {
   test('#8 save as draft, reopen, publish: the table stays the same @edge', async ({ page }) => {
     const a = await createAuction(page, { title: qaName('Inc-Draft'), isPublic: false, startingBid: 25, draft: true, onBidding: p => I.setRows(p, CUSTOM) });
     ev.note({ auction: a });
+    expect((await h.adminRow(page, 'auctions', a.title)).cells[3], 'status before publishing').toBe('Draft');
     expect(await I.savedRows(page, a.id), 'draft reopened').toEqual(CUSTOM);
     await gotoStep(page, 6);
     await fixWizard(page);
@@ -124,7 +128,7 @@ test.describe('Increments table on create and edit @increments', () => {
     const row = await h.adminRow(page, 'auctions', a.title);
     ev.note({ seen: row.text });
     expect(await I.savedRows(page, a.id), 'published and reopened').toEqual(CUSTOM);
-    expect(row.text, 'the auction is published').not.toMatch(/draft/i);
+    expect(row.cells[3], 'the auction is published').toBe('Active');
   });
 
   test('#10 edit only the title, image or end date: the table does not change @edge', async ({ page }) => {
