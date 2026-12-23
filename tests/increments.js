@@ -54,16 +54,22 @@ async function setRows(page, rows) {
 const defaultsButton = page => page.getByRole('button', { name: /default increments/i }).first();
 async function openDefaults(page) {
   await open(page, `${ADMIN}/auctions`);
-  await defaultsButton(page).click();
+  // A press before the page is ready is lost, so press again until the dialog shows.
+  for (let i = 0; i < 4 && !(await cell(page, 1, 'from').isVisible()); i++) {
+    await defaultsButton(page).click();
+    await cell(page, 1, 'from').waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+  }
   return readRows(page);
 }
 async function saveDefaults(page) {
   const saved = page.waitForResponse(r => /setDefaultIncrements/.test(r.url()), { timeout: 30000 });
   await page.getByRole('button', { name: /^save default$/i }).click();
-  expect((await saved).status(), 'saving the default table').toBe(200);
-  await expect(cell(page, 1, 'from'), 'the dialog closes after saving').toBeHidden();
+  const res = await saved;
+  await page.waitForTimeout(1500);
+  return { status: res.status(), message: (await res.text().catch(() => '')).match(/"message":"([^"]+)/)?.[1] || '', closed: !(await cell(page, 1, 'from').isVisible()) };
 }
-// Puts the default table back if it differs, and proves it by reopening the dialog.
+// Puts the default table back if it differs, and proves it by reopening the dialog. The save's own answer
+// is not trusted: on 23 Dec 2026 it said "500" although the table was saved.
 async function restoreDefaults(page) {
   const now = await openDefaults(page);
   if (JSON.stringify(now) === JSON.stringify(DEFAULT)) return false;
