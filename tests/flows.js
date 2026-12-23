@@ -99,7 +99,8 @@ async function setSweepEnd(page, sweep, end) {
 }
 
 // ---------------- auctions ----------------
-async function createAuction(page, { title, isPublic = true, startingBid = 10, start = minutesFromNow(0), end = daysFromNow(30) }) {
+// onBidding(page) runs on step 4, e.g. to edit the Bid Increments table. draft: press Save as Draft instead.
+async function createAuction(page, { title, isPublic = true, startingBid = 10, onBidding, draft = false, start = minutesFromNow(0), end = daysFromNow(30) }) {
   const slug = slugify(title);
   await open(page, `${ADMIN}/auctions/create`);
   const titleBox = page.locator('input[name="auctionInfo.title"]');
@@ -127,6 +128,7 @@ async function createAuction(page, { title, isPublic = true, startingBid = 10, s
   await fillIfEmpty(page, '[name="lotDetails.condition"]', 'New, QA test item.');
   await fillIfEmpty(page, '[name="lotDetails.returns"]', 'No returns on QA test items.');
   await fillIfEmpty(page, '[name="lotDetails.shipping"]', 'Ships within 2 weeks.');
+  if (onBidding) await onBidding(page);
   // 5 Tracking & Visibility
   await gotoStep(page, 5, 'input[name="tracking.urlPath"]');
   await page.locator('input[name="tracking.urlPath"]').fill(slug);
@@ -135,9 +137,9 @@ async function createAuction(page, { title, isPublic = true, startingBid = 10, s
   await gotoStep(page, 6);
   await fixWizard(page);
   await gotoStep(page, 6);
-  const id = await submitAndLeave(page, /^create auction$/i, 'auctions', title);
+  const id = await submitAndLeave(page, draft ? /^save as draft$/i : /^create auction$/i, 'auctions', title);
   const rec = { title, slug, id, startsAt: start.toISOString(), endsAt: end.toISOString(), startPT: startTxt, endPT: endTxt, public: isPublic, startingBid };
-  trackRecord({ kind: 'auction', ...rec, url: `${SITE}/auctions/${slug}`, admin: `${ADMIN}/auctions/${id}`, leadingBid: null, status: 'Live' });
+  trackRecord({ kind: 'auction', ...rec, url: `${SITE}/auctions/${slug}`, admin: `${ADMIN}/auctions/${id}`, leadingBid: null, status: draft ? 'Draft' : 'Live' });
   return rec;
 }
 async function openAuctionEdit(page, id) {
