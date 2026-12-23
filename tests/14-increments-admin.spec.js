@@ -10,6 +10,7 @@ const ev = require('./evidence');
 // A table that differs from the default in every way: other steps, other ranges, fewer rows.
 const CUSTOM = [[0, 199, 10], [200, 999, 40], [1000, 4999, 300]];
 const OLD_AUCTION = { id: 'af231dbd-81db-4132-b76a-499bf93210d5', slug: 'qa-auction-1217-1953', title: 'QA-Auction-1217-1953 Updated' };   // made before the release
+const PARTNER = new URL(ADMIN).origin;   // partners work at /auctions, admins at /admin/auctions
 const inc = () => readState().inc || {};
 const keep = patch => saveState({ inc: { ...inc(), ...patch } });
 
@@ -260,13 +261,20 @@ test.describe('Wrong increment values show an error and are not saved @increment
 test.describe('Increments as a partner @increments', () => {
   test('#5 a partner has no Default Increments button @edge', async ({ page, partnerPage }) => {
     ev.note({ pageB: partnerPage });
-    await open(partnerPage, `${ADMIN}/auctions`);
-    await expect(partnerPage.getByText(/log ?out/i).first(), 'the partner is signed in').toBeVisible({ timeout: 30000 });
-    await expect(I.defaultsButton(partnerPage)).toHaveCount(0);
+    // Partners have their own list at /auctions. The admin list must not open for them either.
+    for (const url of [`${PARTNER}/auctions`, `${ADMIN}/auctions`]) {
+      await open(partnerPage, url);
+      await expect(partnerPage.getByText(/log ?out/i).first(), 'the partner is signed in').toBeVisible({ timeout: 30000 });
+      if (url.startsWith(`${PARTNER}/auctions`)) await expect(partnerPage.getByText(/my auctions/i).first()).toBeVisible();
+      ev.note({ seen: `${url} opens ${partnerPage.url()}` });
+      await expect(I.defaultsButton(partnerPage)).toHaveCount(0);
+    }
   });
 
   test('#9 a partner auction with a custom table keeps it after approval @edge', async ({ page, partnerPage }) => {
-    const a = await createAuction(partnerPage, { title: qaName('Inc-Partner'), isPublic: false, startingBid: 25, onBidding: p => I.setRows(p, CUSTOM) });
+    await open(partnerPage, `${PARTNER}/`);
+    test.skip(await partnerPage.getByText(/pending approval/i).first().isVisible(), 'the partner account is still pending approval, so it cannot create auctions');
+    const a = await createAuction(partnerPage, { title: qaName('Inc-Partner'), base: PARTNER, isPublic: false, startingBid: 25, onBidding: p => I.setRows(p, CUSTOM) });
     ev.note({ auction: a, pageB: partnerPage });
     await open(page, `${ADMIN}/auctions/${a.id}`);
     await page.getByRole('button', { name: /^approve/i }).first().click();

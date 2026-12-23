@@ -100,9 +100,9 @@ async function setSweepEnd(page, sweep, end) {
 
 // ---------------- auctions ----------------
 // onBidding(page) runs on step 4, e.g. to edit the Bid Increments table. draft: press Save as Draft instead.
-async function createAuction(page, { title, isPublic = true, startingBid = 10, onBidding, draft = false, start = minutesFromNow(0), end = daysFromNow(30) }) {
+async function createAuction(page, { title, isPublic = true, startingBid = 10, onBidding, draft = false, base = ADMIN, start = minutesFromNow(0), end = daysFromNow(30) }) {
   const slug = slugify(title);
-  await open(page, `${ADMIN}/auctions/create`);
+  await open(page, `${base}/auctions/create`);
   const titleBox = page.locator('input[name="auctionInfo.title"]');
   await titleBox.waitFor({ state: 'visible', timeout: 30000 });
   // 1 Auction Info
