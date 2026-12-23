@@ -1,0 +1,138 @@
+// Bid increments: read and edit the table in admin, and work out the expected next bid.
+const h = require('./helpers');
+const { expect, ADMIN, SITE, open, gotoStep } = h;
+const { openAuctionEdit } = require('./flows');
+
+// The default table: [from, to, increment].
+const DEFAULT = [
+  [0, 99, 25], [100, 499, 50], [500, 999, 100], [1000, 2999, 250], [3000, 4999, 500],
+  [5000, 9999, 1000], [10000, 29999, 2500], [30000, 49999, 5000], [50000, 99999, 10000], [100000, 199999, 25000]
+];
+
+// The rule the site should follow: the range holding the current bid gives the step, and bids above
+// the last range use its step. No bids yet: the starting bid.
+function nextBid(table, current, startingBid) {
+  if (current == null) return startingBid;
+  const row = table.find(([from, to]) => current >= from && current <= to) || table[table.length - 1];
+  return current + row[2];
+}
+function ladder(table, start, n) {
+  const out = [start];
+  while (out.length < n) out.push(nextBid(table, out[out.length - 1]));
+  return out;
+}
+
+// ---------- the table in admin (same boxes in the default dialog and on step 4 of the wizard) ----------
+const cell = (page, row, col) => page.getByLabel(`Row ${row} ${col}`, { exact: true });
+async function readRows(page) {
+  await cell(page, 1, 'from').waitFor({ state: 'visible', timeout: 30000 });
+  await page.waitForTimeout(800);   // saved values load a moment after the boxes
+  const all = await page.locator('input[aria-label^="Row "]').evaluateAll(els => els.map(e => e.value));
+  const rows = [];
+  for (let i = 0; i < all.length; i += 3) rows.push(all.slice(i, i + 3).map(v => (v === '' ? null : Number(v))));
+  return rows;
+}
+async function setCell(page, row, col, value) {
+  await cell(page, row, col).fill(String(value));
+  await expect(cell(page, row, col)).toHaveValue(String(value));
+}
+// Makes the table on screen match `rows`, adding or taking away rows as needed.
+async function setRows(page, rows) {
+  let n = (await readRows(page)).length;
+  for (; n > rows.length; n--) await page.getByRole('button', { name: `Remove row ${n}`, exact: true }).click();
+  for (; n < rows.length; n++) await page.getByRole('button', { name: /^add range$/i }).click();
+  const now = await readRows(page);
+  for (let i = 0; i < rows.length; i++) {
+    for (const [j, col] of ['from', 'to', 'increment'].entries()) {
+      if (now[i][j] !== rows[i][j]) await setCell(page, i + 1, col, rows[i][j]);
+    }
+  }
+  expect(await readRows(page), 'the table on screen').toEqual(rows);
+}
+
+// ---------- the default table dialog ----------
+const defaultsButton = page => page.getByRole('button', { name: /default increments/i }).first();
+async function openDefaults(page) {
+  await open(page, `${ADMIN}/auctions`);
+  await defaultsButton(page).click();
+  return readRows(page);
+}
+async function saveDefaults(page) {
+  const saved = page.waitForResponse(r => /setDefaultIncrements/.test(r.url()), { timeout: 30000 });
+  await page.getByRole('button', { name: /^save default$/i }).click();
+  expect((await saved).status(), 'saving the default table').toBe(200);
+  await expect(cell(page, 1, 'from'), 'the dialog closes after saving').toBeHidden();
+}
+// Puts the default table back if it differs, and proves it by reopening the dialog.
+async function restoreDefaults(page) {
+  const now = await openDefaults(page);
+  if (JSON.stringify(now) === JSON.stringify(DEFAULT)) return false;
+  await setRows(page, DEFAULT);
+  await saveDefaults(page);
+  expect(await openDefaults(page), 'the default table is back to its original values').toEqual(DEFAULT);
+  return true;
+}
+
+// The table saved on one auction, read by reopening its edit page.
+async function openTable(page, id) {
+  await openAuctionEdit(page, id);
+  await gotoStep(page, 4, 'input[name="biddingSettings.startingBid"]');
+}
+async function savedRows(page, id) {
+  await openTable(page, id);
+  return readRows(page);
+}
+
+// ---------- the bid box on fandiem.co ----------
+const money = t => Number(String(t).replace(/[^\d.]/g, ''));
+const box = page => page.locator('main').last();
+const bidButton = page => box(page).getByRole('button', { name: /^place bid/i }).first();
+const leadingButton = page => box(page).getByRole('button', { name: /you'?re the highest bidder/i }).first();
+const loginToBid = page => box(page).getByText(/log ?in to bid/i).first();
+async function openAuction(page, a) {
+  await open(page, `${SITE}/auctions/${a.slug}`);
+  await bidButton(page).or(leadingButton(page)).or(loginToBid(page)).first().waitFor({ state: 'visible', timeout: 60000 });
+}
+async function readBids(page) {
+  const text = await box(page).innerText();
+  const cur = text.match(/Current Bid\s*\$([\d,.]+)/i);
+  const shown = await bidButton(page).isVisible().catch(() => false);
+  const btn = shown ? (await bidButton(page).innerText()).match(/\$[\d,.]+/) : null;
+  const history = (text.split(/Live bids \(\d+\)/i)[1] || '').split(/\n\s*Description\s*\n/)[0];
+  return {
+    current: cur ? money(cur[1]) : null,
+    next: btn ? money(btn[0]) : null,
+    leading: await leadingButton(page).isVisible().catch(() => false),
+    count: Number((text.match(/Live bids \((\d+)\)/i) || [])[1] || 0),
+    history: (history.match(/\$[\d,.]+/g) || []).map(money)
+  };
+}
+async function confirmIfAsked(page) {
+  await page.getByRole('button', { name: /^confirm/i }).last().click({ timeout: 4000 }).catch(() => {});
+}
+async function placeNormal(page, amount) {
+  await expect.poll(async () => (await readBids(page)).next, { message: 'amount on the bid button' }).toBe(amount);
+  await bidButton(page).click();
+  await confirmIfAsked(page);
+  await h.toast(page, /bid placed successfully/i);
+}
+async function maxOptions(page) {
+  await box(page).getByRole('button', { name: /^max bid$/i }).first().click();
+  const sel = page.locator('select#maxBid');
+  await sel.waitFor({ state: 'visible', timeout: 30000 });
+  return (await sel.locator('option').allTextContents()).filter(t => /\$/.test(t)).map(money);
+}
+async function placeMax(page, amount) {
+  expect(await maxOptions(page), `the max bid list offers $${amount}`).toContain(amount);
+  const labels = await page.locator('select#maxBid option').allTextContents();
+  await page.locator('select#maxBid').selectOption({ index: labels.findIndex(t => /\$/.test(t) && money(t) === amount) });
+  await box(page).getByRole('button', { name: /^(place|update|raise|increase).*max bid/i }).first().click();
+  await confirmIfAsked(page);
+  await h.toast(page, /max(imum)? bid (of \$|set|placed|updated)|max bid.*\$\d/i);
+}
+
+module.exports = {
+  DEFAULT, nextBid, ladder, cell, readRows, setCell, setRows, defaultsButton, openDefaults, saveDefaults,
+  restoreDefaults, openTable, savedRows, box, bidButton, leadingButton, loginToBid, openAuction, readBids,
+  placeNormal, maxOptions, placeMax
+};
