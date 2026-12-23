@@ -60,7 +60,7 @@ test.describe('Normal bids @increments @bidding', () => {
   test('#31 logged out, the button says "Log in to bid" @edge', async ({ page, guestPage }) => {
     const a = inc().start25 || await auction(page, 'Start-25');
     ev.note({ auction: a, bidder: 'logged out', pageB: guestPage });
-    await I.openAuction(guestPage, a);
+    await I.openAuction(guestPage, a, { guest: true });
     await expect(I.loginToBid(guestPage)).toBeVisible();
     await expect(I.bidButton(guestPage)).toHaveCount(0);
   });

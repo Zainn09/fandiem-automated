@@ -95,9 +95,17 @@ const box = page => page.locator('main').last();
 const bidButton = page => box(page).getByRole('button', { name: /^place bid/i }).first();
 const leadingButton = page => box(page).getByRole('button', { name: /you'?re the highest bidder/i }).first();
 const loginToBid = page => box(page).getByText(/log ?in to bid/i).first();
-async function openAuction(page, a) {
-  await open(page, `${SITE}/auctions/${a.slug}`);
-  await bidButton(page).or(leadingButton(page)).or(loginToBid(page)).first().waitFor({ state: 'visible', timeout: 60000 });
+// The page sometimes comes up signed out although the fan's session is fine: restore it once and reopen.
+async function openAuction(page, a, { guest = false } = {}) {
+  const go = async () => {
+    await open(page, `${SITE}/auctions/${a.slug}`);
+    await bidButton(page).or(leadingButton(page)).or(loginToBid(page)).first().waitFor({ state: 'visible', timeout: 60000 });
+  };
+  await go();
+  if (guest || !(await loginToBid(page).isVisible().catch(() => false))) return;
+  await page.goto(`${SITE}/profile`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  if (!(await h.restoreFan(page))) throw new Error('This fan is signed out of fandiem.co. Sign that account in again from the dashboard.');
+  await go();
 }
 async function readBids(page) {
   const text = await box(page).innerText();
