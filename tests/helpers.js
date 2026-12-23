@@ -50,8 +50,9 @@ async function extraPage(who, use, testInfo) {
   try {
     const page = await ctx.newPage();
     if (account.site) {
-      await open(page, `${SITE}/profile`);
-      if (!(await restoreFan(page))) throw new Error(`${account.label} is signed out. Run: node scripts/login.js --as ${who}`);
+      // Not open(): its signed-out message is about the main fan, and this is another account.
+      await page.goto(`${SITE}/profile`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+      if (!(await restoreFan(page))) throw new Error(`${account.label} is signed out, or Shopify wants a person to verify the connection. Run: node scripts/login.js --as ${who}`);
     }
     await use(page);
   } finally { await ctx.close().catch(() => {}); }
