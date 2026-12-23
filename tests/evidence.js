@@ -30,15 +30,17 @@ async function record(testInfo, page) {
   if (failed) {
     const pages = [['', page], ['-b', ctx.pageB]].filter(([, p]) => p && !p.isClosed());
     for (const [suffix, p] of pages) {
-      const file = path.join(DIR, `fail-${nums.join('-')}${suffix}.png`);
+      const file = path.join(DIR, `fail-${nums.join('-') || testInfo.title.replace(/\W+/g, '-').slice(0, 40)}${suffix}.png`);
       if (await p.screenshot({ path: file, fullPage: true, timeout: 15000 }).then(() => true).catch(() => false)) shots.push(path.basename(file));
     }
   }
   let all = [];
   try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
   for (const n of nums) {
+    const partial = all.find(r => r.n === n)?.partial;
     all = all.filter(r => r.n !== n);
     all.push({
+      ...(partial && { partial }),
       n, title: testInfo.title.replace(/^#[\d, ]+/, '').replace(/@\w+/g, '').trim(),
       status: testInfo.status === 'skipped' ? 'not run' : failed ? 'fail' : 'pass',
       reason: testInfo.annotations.find(a => a.type === 'skip')?.description || null,
@@ -47,6 +49,17 @@ async function record(testInfo, page) {
       bidder: ctx.bidder || null, seen: ctx.seen || null, at: ptTime(),
       error: failed ? clean(testInfo.errors.map(e => e.message).join('\n\n')).slice(0, 1500) : null, screenshots: shots
     });
+  }
+  // "(part of #24, 25)" in a title: one bidder can only check part of that item. Kept beside its main result.
+  const parts = (testInfo.title.match(/\(part of #([\d, ]+)\)/) || [])[1]?.split(',').map(s => Number(s.trim())).filter(Boolean) || [];
+  for (const n of parts) {
+    let r = all.find(x => x.n === n);
+    if (!r) all.push(r = { n, title: '', status: 'not run', screenshots: [] });
+    r.partial = {
+      title: testInfo.title.replace(/\(part of.*/, '').trim(), status: testInfo.status === 'skipped' ? 'not run' : failed ? 'fail' : 'pass',
+      auction: ctx.auction?.slug ? `${settings.siteUrl}/auctions/${ctx.auction.slug}` : null, bidder: ctx.bidder || null,
+      seen: ctx.seen || null, at: ptTime(), error: failed ? clean(testInfo.errors.map(e => e.message).join('\n\n')).slice(0, 1500) : null, screenshots: shots
+    };
   }
   all.sort((a, b) => a.n - b.n);
   fs.writeFileSync(FILE, JSON.stringify(all, null, 2));
