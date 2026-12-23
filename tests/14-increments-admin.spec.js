@@ -272,14 +272,20 @@ test.describe('Increments as a partner @increments', () => {
   });
 
   test('#9 a partner auction with a custom table keeps it after approval @edge', async ({ page, partnerPage }) => {
-    await open(partnerPage, `${PARTNER}/`);
-    test.skip(await partnerPage.getByText(/pending approval/i).first().isVisible(), 'the partner account is still pending approval, so it cannot create auctions');
     const a = await createAuction(partnerPage, { title: qaName('Inc-Partner'), base: PARTNER, isPublic: false, startingBid: 25, onBidding: p => I.setRows(p, CUSTOM) });
     ev.note({ auction: a, pageB: partnerPage });
-    await open(page, `${ADMIN}/auctions/${a.id}`);
-    await page.getByRole('button', { name: /^approve/i }).first().click();
+    a.id = await h.adminIdByTitle(page, 'auctions', a.title);
+    ev.note({ auction: a });
+    expect(await I.savedRows(page, a.id), 'before approval').toEqual(CUSTOM);
+    console.log('Before approval:', (await h.adminRow(page, 'auctions', a.title)).text);
+    // Partner auctions are approved under Requests > Auction, not in the auctions list.
+    await open(page, `${ADMIN}/requests/auction`);
+    const request = page.locator('main tr', { hasText: a.title }).first();
+    await request.waitFor({ state: 'visible', timeout: 30000 });
+    console.log('Request buttons:', await request.locator('button, a').evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.title || x.innerText.trim())));
+    await request.getByRole('button', { name: /approve/i }).first().click();
     await page.getByRole('button', { name: /^(approve|yes|confirm)/i }).last().click({ timeout: 5000 }).catch(() => {});
-    await toast(page, /approved|success/i);
-    expect(await I.savedRows(page, a.id)).toEqual(CUSTOM);
+    await expect.poll(async () => (await h.adminRow(page, 'auctions', a.title)).cells[3], { message: 'status after approval', timeout: 60000 }).toBe('Active');
+    expect(await I.savedRows(page, a.id), 'after approval').toEqual(CUSTOM);
   });
 });

@@ -111,7 +111,9 @@ async function createAuction(page, { title, isPublic = true, startingBid = 10, o
   await uploads(page, 'qa-cover.png', ['qa-media-1.png', 'qa-media-2.png']);
   // 2 Partners
   await gotoStep(page, 2, 'main [role=combobox]');
-  await choose(page, /select talents?/i, talent().name);
+  // A partner's own talent is set automatically, and a partner submits for approval instead of publishing.
+  const isPartner = base !== ADMIN;
+  if (!isPartner) await choose(page, /select talents?/i, talent().name);
   await choose(page, /select one or more charit/i, charity().name);
   await fillIfEmpty(page, 'input[name="lotDetails.artistQuoteTitle"]', 'A note from the talent');
   await fillIfEmpty(page, '[name="lotDetails.artistQuote"]', 'Thanks for bidding in this QA test auction.');
@@ -130,16 +132,25 @@ async function createAuction(page, { title, isPublic = true, startingBid = 10, o
   await fillIfEmpty(page, '[name="lotDetails.shipping"]', 'Ships within 2 weeks.');
   if (onBidding) await onBidding(page);
   // 5 Tracking & Visibility
-  await gotoStep(page, 5, 'input[name="tracking.urlPath"]');
-  await page.locator('input[name="tracking.urlPath"]').fill(slug);
-  await setSwitch(page, 'Show in Public Collection', isPublic);
+  // (partners do not get the URL path and public switch: an admin sets those)
+  if (!isPartner) {
+    await gotoStep(page, 5, 'input[name="tracking.urlPath"]');
+    await page.locator('input[name="tracking.urlPath"]').fill(slug);
+    await setSwitch(page, 'Show in Public Collection', isPublic);
+  }
   // 6 Review
   await gotoStep(page, 6);
   await fixWizard(page);
   await gotoStep(page, 6);
-  const id = await submitAndLeave(page, draft ? /^save as draft$/i : /^create auction$/i, 'auctions', title);
+  let id = null;
+  if (isPartner) {
+    await page.getByRole('button', { name: /^submit for approval$/i }).last().click();
+    await expect(page, 'the partner form closes after submitting').not.toHaveURL(/\/create/, { timeout: 90000 });
+  } else {
+    id = await submitAndLeave(page, draft ? /^save as draft$/i : /^create auction$/i, 'auctions', title);
+  }
   const rec = { title, slug, id, startsAt: start.toISOString(), endsAt: end.toISOString(), startPT: startTxt, endPT: endTxt, public: isPublic, startingBid };
-  trackRecord({ kind: 'auction', ...rec, url: `${SITE}/auctions/${slug}`, admin: `${ADMIN}/auctions/${id}`, leadingBid: null, status: draft ? 'Draft' : 'Live' });
+  trackRecord({ kind: 'auction', ...rec, url: `${SITE}/auctions/${slug}`, admin: `${ADMIN}/auctions/${id}`, leadingBid: null, status: isPartner ? 'Pending' : draft ? 'Draft' : 'Live' });
   return rec;
 }
 async function openAuctionEdit(page, id) {
