@@ -9,7 +9,7 @@ const TOTAL = 56;
 // Items the suite cannot check by itself, and what they need.
 const BY_HAND = {
   50: 'needs a look in the Stripe test dashboard',
-  51: 'needs bidder B, the Stripe test dashboard and the outbid inbox',
+  51: 'needs the Stripe test dashboard and the outbid inbox',
   55: 'needs the Stripe test dashboard and the winner inbox',
   56: 'needs a look in the Stripe test dashboard'
 };
